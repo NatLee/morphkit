@@ -245,6 +245,7 @@ Key families: `tool_*`, `warn*`, `sec*`, `audio*/video*/gif*`, `tag*`, `type*(+D
 progressSummary{done,total} dedupeDone{n} trackName{n} filesCount{n} tooBigGif{n} objectsCount{n}
 pdfPagesN{n} pdfSummary{n,sel} pdfScopeAll{n} pdfScopeSel{n} docWordsN{n} docStats{words,lines,chars}
 shShowMore{n} shStats{rows,cols,sheets} docSlidesN{n} (objectsCount is no longer shown anywhere).
+English plurals: `{n} {n:file|files}` (word for one | for any other number), resolved in `t`; zh and ja do not need it.
 `t`/`setLang` are recreated every render (context identity changes each provider render).
 
 ## lib/pdf.ts (734)

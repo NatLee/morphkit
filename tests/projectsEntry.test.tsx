@@ -75,7 +75,7 @@ describe('Projects page', () => {
     open((n) => counts.push(n));
     await screen.findByText('Episode 12');
     const note = document.querySelector('.pj-note') as HTMLElement;
-    await waitFor(() => expect(note.textContent).toContain('1 projects · 2.0 KB'));
+    await waitFor(() => expect(note.textContent).toContain('1 project · 2.0 KB'));
     expect(note.textContent).toContain('Kept in this browser only');
     await waitFor(() => expect(document.querySelector('.pj-quota')?.textContent).toContain('2.0 KB in all, <0.1% of what the browser allows (about 2.00 GB)'));
     // the rail row of the type draws its share of the space

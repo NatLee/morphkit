@@ -3,12 +3,24 @@ import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { I18nProvider } from '../src/i18n';
 import { FileCard } from '../src/components/FileCard';
+import { SettingControl } from '../src/components/SettingControl';
 import { SettingsPanel } from '../src/components/SettingsPanel';
 import { DEFAULT_SETTINGS, type Settings } from '../src/lib/settings';
 import { activeOverrides, effectiveSettings, fieldsFor, SETTING_FIELDS, showValue, withOption } from '../src/lib/settingFields';
 import type { Item } from '../src/types';
 
 const keys = (kind: Parameters<typeof fieldsFor>[0], target: string) => fieldsFor(kind, target).map((f) => f.key);
+
+describe('one setting as a control', () => {
+  afterEach(cleanup);
+  // the hint of a checkbox was a grid cell of its own and ended up beside the next setting
+  it('keeps the hint of a checkbox in the cell of the checkbox', () => {
+    const field = SETTING_FIELDS.find((f) => f.control.type === 'check' && f.hintKey && (f.hintWhen?.(DEFAULT_SETTINGS) ?? true))!;
+    const { container } = render(<I18nProvider><SettingControl field={field} settings={DEFAULT_SETTINGS} onChange={() => {}} /></I18nProvider>);
+    expect(container.children).toHaveLength(1);
+    expect(container.querySelector('.sp-field > .sp-hint')).not.toBeNull();
+  });
+});
 
 describe('settings registry', () => {
   it('describes every setting exactly once', () => {
