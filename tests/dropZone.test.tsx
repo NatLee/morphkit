@@ -23,7 +23,7 @@ describe('file picker accept list', () => {
   // missed extensions detectKind understands (.apng, .mkv, .flac, …).
   it('uses the list derived from formats.ts', () => {
     const { container } = render(<I18nProvider><DropZone onFiles={() => {}} /></I18nProvider>);
-    expect(container.querySelector('input[type=file]')?.getAttribute('accept')).toBe(ACCEPT);
+    expect(container.querySelector('input[type=file]')?.getAttribute('accept')).toBe(`${ACCEPT},.zip`); // .zip: a project backup
   });
 
   it('lists every extension detectKind recognises, and only those', () => {

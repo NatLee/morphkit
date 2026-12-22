@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Poin
 import { createPortal } from 'react-dom';
 import { useI18n } from '../i18n';
 import { useSplitter } from '../lib/useSplitter';
-import { INLINE_SAVE_EVT } from '../lib/studioTypes';
+import type { AssetRec, EditorHandleRef, InboxItem } from '../lib/studioTypes';
+import { downloadBlob } from '../lib/download';
 import { Overlay } from './Overlay';
 import { ColorPicker } from './ColorPicker';
 import type { Item } from '../types';
@@ -125,13 +126,16 @@ interface Props {
   bg?: string | null;
   onBgChange?: (c: string | null) => void;
   onBaseChange?: (blob: Blob) => void;
-  importBlob?: Blob | null;
-  onImportDone?: () => void;
+  /** Studio: a picture waiting to become a layer, and what became of it */
+  incoming?: { item: InboxItem; rec: AssetRec } | null;
+  onPlaced?: (item: InboxItem, ok: boolean) => void;
+  /** Studio: lets the workspace's download button ask for the picture */
+  handle?: EditorHandleRef;
 }
 
 export function ImageEditor({
   item, onSave, onClose, inline, initialLayers, onLayersChange,
-  bg, onBgChange, onBaseChange, importBlob, onImportDone,
+  bg, onBgChange, onBaseChange, incoming, onPlaced, handle,
 }: Props) {
   const { t } = useI18n();
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -143,6 +147,8 @@ export function ImageEditor({
   const previewRef = useRef<HTMLCanvasElement | null>(null); // live shape preview
   /** runtime pixels per layer */
   const pixRef = useRef<Map<string, HTMLCanvasElement>>(new Map());
+  /** the layer stack the parent already has */
+  const reportedRef = useRef<Layer[] | null>(null);
   /** base already baked into a layer by the eraser (see promoteBase) */
   const basePromotedRef = useRef(false);
   /** transparent stand-in base at the current dims, kept ready for promoteBase */
@@ -304,6 +310,7 @@ export function ImageEditor({
         pixRef.current.set(l.id, lc);
       }
       if (cancelled) return;
+      reportedRef.current = restored;
       setLayers(restored);
       setActiveId(restored[restored.length - 1].id);
 
@@ -319,8 +326,11 @@ export function ImageEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item.file]);
 
+  // opening a picture is not an edit: only layers that differ from the restored ones are reported
   useEffect(() => {
-    if (ready) onLayersChange?.(layersRef.current);
+    if (!ready || layersRef.current === reportedRef.current) return;
+    reportedRef.current = layersRef.current;
+    onLayersChange?.(layersRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layers, ready]);
 
@@ -1218,11 +1228,11 @@ export function ImageEditor({
   };
 
   // ---- imports ----
-  const importImageBlob = async (blob: Blob) => {
+  const importImageBlob = async (blob: Blob, name?: string) => {
     if (!ready || !baseRef.current) return;
     const bmp = await decodeImage(blob);
     pushHist('importFiles');
-    const l = newLayer(`Image ${layers.length + 1}`);
+    const l = newLayer(name?.replace(/\.[^.]+$/, '') || `Image ${layersRef.current.length + 1}`);
     const c = document.createElement('canvas');
     c.width = W();
     c.height = H();
@@ -1238,11 +1248,14 @@ export function ImageEditor({
     setPixVer((v) => v + 1);
   };
 
+  const placedRef = useRef(new WeakSet<InboxItem>());
   useEffect(() => {
-    if (!importBlob || !ready) return;
-    void importImageBlob(importBlob).finally(() => onImportDone?.());
+    if (!incoming || !ready || placedRef.current.has(incoming.item)) return;
+    const { item: entry, rec } = incoming;
+    placedRef.current.add(entry); // an effect may run twice, the picture goes in once
+    importImageBlob(rec.blob, rec.name).then(() => onPlaced?.(entry, true), () => onPlaced?.(entry, false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [importBlob, ready]);
+  }, [incoming, ready]);
 
   // ---- pointer ----
   const toPt = (e: PointerEvent): Pt => {
@@ -1483,7 +1496,8 @@ export function ImageEditor({
       for (const it of Array.from(e.clipboardData?.items ?? [])) {
         if (it.kind === 'file' && it.type.startsWith('image/')) {
           const f = it.getAsFile();
-          if (f) { e.preventDefault(); void importImageBlob(f); return; }
+          // in a project the workspace takes pasted files (they become files of the project)
+          if (f) { if (!inline) { e.preventDefault(); void importImageBlob(f); } return; }
         }
       }
       const txt = e.clipboardData?.getData('text');
@@ -1499,35 +1513,25 @@ export function ImageEditor({
   }, [textEdit, ready, activeId]);
 
   // ---- save ----
-  const save = () => {
+  const toPng = (): Promise<File | null> => new Promise((resolve) => {
     const out = composite();
-    if (!out) return;
-    out.toBlob((b) => {
-      if (!b) return;
-      const baseName = item.file.name.replace(/\.[^.]+$/, '');
-      const file = new File([b], `${baseName}_edited.png`, { type: 'image/png' });
-      if (onSave) onSave(item.id, file);
-      else {
-        const url = URL.createObjectURL(file);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = file.name;
-        a.click();
-        window.setTimeout(() => URL.revokeObjectURL(url), 10000);
-      }
-    }, 'image/png');
+    if (!out) { resolve(null); return; }
+    const name = `${item.file.name.replace(/\.[^.]+$/, '')}_edited.png`;
+    out.toBlob((b) => resolve(b && new File([b], name, { type: 'image/png' })), 'image/png');
+  });
+  const save = async () => {
+    const file = await toPng();
+    if (!file) return;
+    if (onSave) onSave(item.id, file);
+    else downloadBlob(file, file.name);
   };
 
-  // Studio's top-bar save button (focus mode) triggers inline saves via a
-  // window event — same guard as the (hidden) foot button
-  const inlineSaveRef = useRef<() => void>(() => {});
-  inlineSaveRef.current = () => { if (ready) save(); };
+  // the workspace's download button
   useEffect(() => {
-    if (!inline) return;
-    const h = () => inlineSaveRef.current();
-    window.addEventListener(INLINE_SAVE_EVT, h);
-    return () => window.removeEventListener(INLINE_SAVE_EVT, h);
-  }, [inline]);
+    if (!handle || !ready) return;
+    handle.current = { render: toPng };
+    return () => { handle.current = null; };
+  });
 
   const cssScale = () => {
     const c = canvasRef.current;
@@ -1983,12 +1987,12 @@ export function ImageEditor({
             <span><kbd>Ctrl</kbd>+<kbd>C</kbd> {t('kbdCopyImg')}</span>
             <span><kbd>Del</kbd> {t('kbdClearSel')}</span>
           </span>
-          <div className="ed-foot-main">
-            {!inline && <button className="btn btn-ghost" onClick={onClose}>{t('cancel')}</button>}
-            <button className="btn btn-accent" onClick={save} disabled={!ready}>
-              {inline ? t('exportToAssets') : t('save')}
-            </button>
-          </div>
+          {!inline && (
+            <div className="ed-foot-main">
+              <button className="btn btn-ghost" onClick={onClose}>{t('cancel')}</button>
+              <button className="btn btn-accent" onClick={() => void save()} disabled={!ready}>{t('save')}</button>
+            </div>
+          )}
         </div>
 
         {resizeOpen && (

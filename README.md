@@ -98,15 +98,18 @@ of file, and its own options.
 | Spreadsheet | Grid editor for CSV / TSV / XLSX / XLS / ODS with sheet tabs, row and column insert / move / delete and sorting |
 | Audio / video | Trim with a two-handle timeline, volume, speed, rotate, mute or replace the audio track |
 
-**Projects** (called Studio until November 2026) are for work you come back to. They are kept in the browser (IndexedDB), and the page says so up front, with how much space they take. Each project shows whether its latest state has been exported as a backup, and a deleted project waits 30 days in a trash before it is gone for good.
+**Projects** (called Studio until November 2026) are for putting several files together, and for work you come back to: contracts and scans merged into one PDF, a podcast episode, a poster, a video with new music.
 
-**New project** sits at the top of the page however many projects you have: pick what you want to make, or drop a file and it opens as the matching kind of project. A rail beside the list filters by type (each with the space it takes), by "not backed up" and by the trash; a search box finds projects by name, and the list is split into today, the last 7 days, the last 30 days and older.
+- **Open anything as a project**: every file on the home page has the button. Pick several and you choose: all in one project, or one each.
+- **Everything goes in**: drop, paste or add files at any time. A PDF project takes PDFs, photos, Word files and spreadsheets and joins them in order; an audio project gives each recording its own track and can line them up one after another.
+- **It saves itself.** There is no save button: pages, layers, captions and tracks are still there when you come back, and your original files stay untouched.
+- **One download button** with every format the home page can make from the result: a PDF project also downloads as PNG, Word or text, a mix as MP3 or FLAC, a video as GIF.
 
-![The Projects page: New project and a search box at the top, a rail of project types with the space each takes, not backed up and the trash, and the projects in date sections with their backup state](docs/images/projects-en.webp)
+![An open PDF project: the files on the left, the joined pages in the middle, and the download button with its list of formats](docs/images/project-en.webp)
 
-What a project can be: a multi-track audio mixer with recording and WAV
-export, video projects that export MP4 with the mixed audio, and image, GIF, PDF and text projects
-that keep their layers and edits. Projects can be exported and imported as ZIP files.
+There are seven kinds: audio (a multi-track mixer with recording), image, GIF, video, PDF, text and sheet. They are kept in this browser (IndexedDB) and the page says so, with how much space they take. Back up the ones that matter as a ZIP; drop the ZIP on the page to get the project back, here or on another computer. Each project shows whether its latest state is backed up, and a deleted one waits 30 days in a trash.
+
+![The Projects page: New project and a search box at the top, a rail of project types with the space each takes and not backed up, and the projects in date sections with their backup state](docs/images/projects-en.webp)
 
 **QR tool** makes codes for URLs, text, Wi-Fi, contacts and email (colours, size, quiet zone, error
 correction, centre logo; PNG or SVG) and reads them from images, the clipboard or the camera.
@@ -117,7 +120,7 @@ The interface comes in English, 繁體中文 and 日本語, with light, dark and
 
 It is built for phones too — the project filters become a row of chips and the projects rows, and the editors switch to a full-screen, app-style layout:
 
-<img alt="MorphKit on a phone: home screen with Continue and the format panel, the projects, and the image editor" src="docs/images/mobile-en.webp" width="720">
+<img alt="MorphKit on a phone: home screen with Continue and the format panel, the projects, and an open PDF project" src="docs/images/mobile-en.webp" width="720">
 
 ## Run it locally
 
@@ -199,7 +202,7 @@ when a file in `src/` has no line in `CLAUDE.md`, or when the three interface la
 different keys. Update a map in the same commit as the code it describes.
 
 The README pictures are in [`docs/images/`](docs/images/). The screenshots come from a script that drives the app
-in headless Edge; they were last taken on 2026-11-18, after the home and projects redesign. [`cover.html`](docs/images/cover.html) is
+in headless Edge; they were last taken on 2026-12-22, after the projects rework (the start page on 2026-11-18). [`cover.html`](docs/images/cover.html) is
 the source of the cover and says how to render it again.
 
 ## License

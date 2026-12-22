@@ -1,7 +1,4 @@
-import {
-  emptyMixer, emptyVideoDoc, uid,
-  type AssetRec, type ProjectRec, type ProjectType,
-} from './studioTypes';
+import type { AssetRec, ProjectRec } from './studioTypes';
 
 /** Tiny IndexedDB wrapper — projects + assets persist across sessions. */
 
@@ -64,30 +61,9 @@ export async function deleteAsset(id: string): Promise<void> {
   await req((await store('assets', 'readwrite')).delete(id));
 }
 
-/**
- * One-shot: persist a blob as a new typed project + its primary asset.
- * Wires the asset in as base image / GIF / video according to `type`.
- * Shared by Studio's newFromAsset and the converter's "open as project".
- */
-export async function createProjectWithAsset(
-  name: string,
-  kind: string,
-  blob: Blob,
-  type: ProjectType
-): Promise<ProjectRec> {
-  const pid = uid();
-  const aid = uid();
-  await putAsset({ id: aid, projectId: pid, name, kind, blob, addedAt: Date.now() });
-  const p: ProjectRec = {
-    id: pid,
-    name: name.replace(/\.[^.]+$/, '').slice(0, 20) || 'Project',
-    type, createdAt: Date.now(), updatedAt: Date.now(), mixer: emptyMixer(),
-    ...(type === 'image' ? { imageDoc: { baseAssetId: aid, objects: [] } } : {}),
-    ...(type === 'gif' ? { gifAssetId: aid } : {}),
-    ...(type === 'video' ? { videoDoc: { ...emptyVideoDoc(), videoAssetId: aid } } : {}),
-    ...(type === 'pdf' ? { pdfAssetId: aid } : {}),
-    ...(type === 'text' ? { textAssetId: aid } : {}),
-  };
-  await putProject(p);
-  return p;
+/** Write a new project with its files. The record goes last: without its files it would open empty. */
+export async function storeProject({ project, assets }: { project: ProjectRec; assets: readonly AssetRec[] }): Promise<ProjectRec> {
+  for (const a of assets) await putAsset(a);
+  await putProject(project);
+  return project;
 }

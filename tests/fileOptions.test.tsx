@@ -140,18 +140,19 @@ describe('file card options', () => {
     expect(screen.queryByText('Options')).toBeNull();
   });
 
-  it('keeps Edit in the row and moves the rest into one menu', async () => {
+  it('keeps Edit and "Open as project" in the row and moves the rest into one menu', async () => {
     const user = userEvent.setup();
     card();
     expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy();
-    expect(screen.queryByText('Save as project')).toBeNull();
+    // Regression: this was "Save as project" inside the menu, where nobody found it
+    await user.click(screen.getByRole('button', { name: 'Open as project' }));
+    expect(calls.project).toHaveBeenCalledWith(expect.objectContaining({ id: 'f1' }));
     await user.click(screen.getByRole('button', { name: 'More' }));
     expect(screen.getByRole('menuitem', { name: /File details/ })).toBeTruthy();
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('menu')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'More' }));
-    await user.click(screen.getByRole('menuitem', { name: /Save as project/ }));
-    expect(calls.project).toHaveBeenCalledWith('f1');
+    await user.click(screen.getByRole('menuitem', { name: /File details/ }));
     expect(screen.queryByRole('menu')).toBeNull();
   });
 });

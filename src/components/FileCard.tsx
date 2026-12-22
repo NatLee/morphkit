@@ -12,7 +12,9 @@ import { fmtDuration } from '../lib/metadata';
 import { MIN_QUALITY } from '../lib/imageConvert';
 import { extOf } from '../lib/formats';
 import type { Item } from '../types';
-import { docTypeOf, isTextDoc } from '../lib/formats';
+import { docTypeOf } from '../lib/formats';
+import { projectTypeFor } from '../lib/projectFiles';
+import { TypeGlyph } from './TypeGlyph';
 import { KIND_ICONS } from '../lib/kindIcons';
 import { SettingControl } from './SettingControl';
 import { SizeCompare } from './SizeViz';
@@ -35,7 +37,7 @@ interface Props {
   onRemove: (id: string) => void;
   onEdit: (id: string) => void;
   /** send this file to Studio as a new typed project */
-  onToProject: (id: string) => void;
+  onToProject: (item: Item) => void;
   /** encrypted PDF: ask for its password */
   onUnlock: (id: string) => void;
   /** image with a QR code: open the QR tool on its payload */
@@ -112,7 +114,7 @@ export function FileCard({ item, settings, onOption, onResetOptions, onTask, onT
 
   const m = item.meta;
   const hasDetails = !!m;
-  const canProject = item.kind !== 'doc' || isTextDoc(item.file);
+  const projectType = projectTypeFor({ name: item.file.name, kind: item.kind, mime: item.file.type });
   const detailRows: [string, string][] = [];
   if (m) {
     // common file info
@@ -211,6 +213,12 @@ export function FileCard({ item, settings, onOption, onResetOptions, onTask, onT
             <svg viewBox="0 0 24 24" width="14" height="14"><path d={editIcon} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
             {t('edit')}
           </button>
+          {projectType && (
+            <button className="btn btn-ghost btn-sm fc-edit" disabled={busy} title={t('tipOpenAsProject')} onClick={() => onToProject(item)}>
+              <TypeGlyph type={projectType} size={14} />
+              {t('openAsProject')}
+            </button>
+          )}
 
           <label className="fc-target">
             <span>{t('targetLabel')}</span>
@@ -276,13 +284,10 @@ export function FileCard({ item, settings, onOption, onResetOptions, onTask, onT
           )}
 
           {/* less-used actions: one menu instead of two more buttons in the row */}
-          {(canProject || hasDetails) && (
+          {hasDetails && (
             <MoreMenu
               label={t('more')}
-              items={[
-                ...(canProject ? [{ key: 'project', label: t('openAsProject'), hint: t('tipOpenAsProject'), disabled: busy, onSelect: () => onToProject(item.id) }] : []),
-                ...(hasDetails ? [{ key: 'details', label: t(showDetails ? 'detailsHide' : 'details'), hint: t('detailsTip'), onSelect: () => setShowDetails((v) => !v) }] : []),
-              ]}
+              items={[{ key: 'details', label: t(showDetails ? 'detailsHide' : 'details'), hint: t('detailsTip'), onSelect: () => setShowDetails((v) => !v) }]}
             />
           )}
 

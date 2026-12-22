@@ -25,8 +25,8 @@ toggles it closed; sticky head + .qr-foot close as fallbacks) · topbar `.qr-btn
 `mergeAll` + `merging` state (batch bar `mergePdf`: every pdf+image item → one PDF download,
 shown when `mergeable` > 1) · `convertAll` · `remove`/`clearAll` (only drop items — `useBlobUrlOwner` revokes `outUrl` + `meta.preview` after commit) ·
 `downloadAll` (fflate zipSync → morphkit.zip) · `isGifItem` (routes gif/apng to GifEditor) ·
-`openProject(id)` (localStorage `'morphkit-project'` → `<Studio enterProjectId>`; shared by "save as project" and the home "Continue" strip) · `openAsProject(id)` (idb `createProjectWithAsset` → localStorage `'morphkit-project'` →
-`<Studio enterProjectId>` jumps into the workspace) ·
+`openProject(id)` (localStorage `'morphkit-project'` → `<Studio enterProjectId>`; shared by "open as project" and the home "Continue" strip) · `showProjects()` (the list) · `startProject(files)` + `startDialog` = `useStartFromFiles` (components/StartFromFiles: the card button,
+the batch bar button for several files, and backup ZIPs dropped on the home page) ·
 `saveMediaEdit`/`saveEditedImage`/`saveEditedGif`/`saveEditedPdf`/`saveEditedDoc` (doc = replace file, status ready) (gif + pdf saves mark the item done immediately —
 the edited file IS the deliverable; pdf save also clears `pdfPassword`). `unlockPdf(id, pw)` verifies with
 pdf.js then patches `pdfPassword` + re-probes meta; `pwFor` state renders `<PdfPasswordModal>` (opened by
@@ -82,7 +82,7 @@ tabConvert tabSettings (tab bar) · installTitle installBody installBtn installL
 ## FileCard.tsx (412)
 
 `KIND_ICONS` (lib/kindIcons, shared) has 5 kinds (doc = page-with-lines); `EDIT_ICONS.pdf`; `kindKey` picks
-kindImage/kindAudio/kindVideo/kindPdf/kindDoc. `.fc-qr` chip (meta.qr) opens the QR tool via `onQr`. Doc rows: words chip (`docWordsN`), details `docWords`/`docChars`/`docLines`/`docSheets`; target lists come from `outputsFor(item.kind, item.file)` (docs vary by sub-type); "save as project" is offered only for docs that are text-ish (`canProject` = `isTextDoc`). PDF rows: pages chip (`pdfPagesN`) instead of W×H; details add
+kindImage/kindAudio/kindVideo/kindPdf/kindDoc. `.fc-qr` chip (meta.qr) opens the QR tool via `onQr`. Doc rows: words chip (`docWordsN`), details `docWords`/`docChars`/`docLines`/`docSheets`; target lists come from `outputsFor(item.kind, item.file)` (docs vary by sub-type); "Open as project" is a visible button for every file `projectTypeFor` knows. PDF rows: pages chip (`pdfPagesN`) instead of W×H; details add
 `pdfPages`/`pdfPageSize`/`tagTitle`/`pdfAuthor`; quality slider also for pdf→jpeg/webp. PPTX rows: slides chip (`docSlidesN`) + `docSlides` detail. `locked` (encrypted &&
 no `pdfPassword`) swaps convert for a 🔒 `pdfUnlock` button and routes edit to `onUnlock`; `.fc-lock(.open)` chip.
 
@@ -101,12 +101,12 @@ article.file-card.kind-*.status-*
   div.fc-main (flex, wraps)
     div.fc-thumb>img | div.fc-icon>svg
     div.fc-meta (min-width:180px) > p.fc-name + p.fc-info (.fc-kind .fc-size×n .fc-edited)
-    div.fc-controls > btn fc-edit · label.fc-target>select
+    div.fc-controls > btn fc-edit · btn "open as project" · label.fc-target>select
       · div.fc-chips (.fc-chips-label + button.fc-chip×n — phone-only target picker; ≤640 CSS hides
         .fc-target and shows the chips: the native select's popup covered the card's controls)
       · a|button.btn-accent (download/convert) · btn copy
-      · <MoreMenu> = div.fc-more > button (⋯, aria-haspopup=menu) + div.fc-menu[role=menu] > button[role=menuitem]×≤2
-        (save as project · file details; ≤640 the menu spans the card: .fc-more goes static, .fc-controls relative)
+      · <MoreMenu> = div.fc-more > button (⋯, aria-haspopup=menu) + div.fc-menu[role=menu] > button[role=menuitem]
+        (file details; ≤640 the menu spans the card: .fc-more goes static, .fc-controls relative)
       · btn.fc-remove
   dl.fc-details (grid; 1 col ≤640) > div.fc-detail-row > dt/dd  (+GPS → Google Maps link)
   div.fc-tasks > .fc-optrow-label + button.fc-task(.active)×≤3   (`suggestionsFor(kind, file)`; click → `onTask(id, taskId)`)

@@ -60,7 +60,7 @@ export function DropZone({ onFiles, compact = false, onNewNote }: { onFiles: (fi
         type="file"
         multiple
         hidden
-        accept={ACCEPT}
+        accept={`${ACCEPT},.zip`} // .zip: a project backup
         onChange={(e) => {
           onFiles(Array.from(e.target.files ?? []));
           e.target.value = '';

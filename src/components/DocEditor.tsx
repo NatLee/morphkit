@@ -2,16 +2,18 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useI18n } from '../i18n';
 import { countWords, docEditSource, docSave, previewHtml, type EditMode } from '../lib/docs';
-import { INLINE_SAVE_EVT } from '../lib/studioTypes';
 import { docTypeOf } from '../lib/formats';
 import type { Item } from '../types';
 
 interface Props {
   item: Item;
-  onSave: (id: string, file: File) => void;
+  /** home page: the edited document */
+  onSave?: (id: string, file: File) => void;
   onClose?: () => void;
-  /** Studio workspace mode: renders in place, save writes back to the asset */
+  /** Studio: renders in place and saves by itself */
   inline?: boolean;
+  /** Studio: called on every change with a function that writes the document as it is now */
+  onEdit?: (make: () => Promise<File>) => void;
 }
 
 /**
@@ -21,7 +23,7 @@ interface Props {
  * (headings, marks, lists, link/image, table picker, code, quote, hr) plus MorphKit specials:
  * TOC generator, date stamp, CSV/TSV-selection → table, and inline QR-code image insertion.
  */
-export function DocEditor({ item, onSave, onClose, inline }: Props) {
+export function DocEditor({ item, onSave, onClose, inline, onEdit }: Props) {
   const { t } = useI18n();
   const [mode, setMode] = useState<EditMode>('text');
   const [text, setText] = useState('');
@@ -69,17 +71,17 @@ export function DocEditor({ item, onSave, onClose, inline }: Props) {
     return () => window.clearTimeout(h);
   }, [text, mode, loaded]);
 
-  // Studio's top-bar save button (focus mode) triggers inline saves via a window event
-  const inlineSaveRef = useRef<() => void>(() => {});
-  inlineSaveRef.current = () => { if (!busy && loaded && !error) void save(); };
+  // in a project every change is saved by itself
+  const reportedRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!inline) return;
-    const h = () => inlineSaveRef.current();
-    window.addEventListener(INLINE_SAVE_EVT, h);
-    return () => window.removeEventListener(INLINE_SAVE_EVT, h);
-  }, [inline]);
+    if (!onEdit || !loaded || text === (reportedRef.current ?? orig)) return;
+    reportedRef.current = text;
+    onEdit(() => docSave(item.file, mode, text, sheetName));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [text, loaded]);
 
   const save = async () => {
+    if (!onSave || busy || !loaded || error) return;
     setBusy(true);
     try {
       onSave(item.id, await docSave(item.file, mode, text, sheetName));
@@ -352,15 +354,15 @@ export function DocEditor({ item, onSave, onClose, inline }: Props) {
 
         <div className="ed-foot">
           <span className="ed-hint">
-            {error ? t('docLoadError') : `${t('docStats', { words: String(words), lines: String(lines), chars: String(text.length) })}${dirty ? ` · ${t('docUnsaved')}` : ''}`}
-            <span className="kbd-hints"> · <kbd>Ctrl</kbd>+<kbd>S</kbd> {t('save')}</span>
+            {error ? t('docLoadError') : `${t('docStats', { words: String(words), lines: String(lines), chars: String(text.length) })}${dirty && !inline ? ` · ${t('docUnsaved')}` : ''}`}
+            {!inline && <span className="kbd-hints"> · <kbd>Ctrl</kbd>+<kbd>S</kbd> {t('save')}</span>}
           </span>
-          <div className="ed-foot-main">
-            {!inline && <button className="btn btn-ghost" onClick={onClose} disabled={busy}>{t('cancel')}</button>}
-            <button className="btn btn-accent" onClick={() => void save()} disabled={busy || !loaded || error}>
-              {busy ? t('processing') : inline ? t('pdfSaveAsset') : t('save')}
-            </button>
-          </div>
+          {!inline && (
+            <div className="ed-foot-main">
+              <button className="btn btn-ghost" onClick={onClose} disabled={busy}>{t('cancel')}</button>
+              <button className="btn btn-accent" onClick={() => void save()} disabled={busy || !loaded || error}>{busy ? t('processing') : t('save')}</button>
+            </div>
+          )}
         </div>
       </div>
     </div>

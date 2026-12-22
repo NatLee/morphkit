@@ -466,7 +466,8 @@ export async function muxVideo(
       ff.on('progress', handler);
       const args = [
         ...trim, '-i', vName,
-        ...(audioWav ? ['-i', aName, '-map', '0:v:0', '-map', '1:a:0', '-shortest'] : []),
+        // the film decides the length: a shorter sound is followed by silence, a longer one is cut
+        ...(audioWav ? ['-i', aName, '-map', '0:v:0', '-map', '1:a:0', '-af', 'apad', '-shortest'] : []),
         '-c:v', 'libx264', '-preset', settings.videoPreset, '-crf', String(settings.videoCrf), '-pix_fmt', 'yuv420p',
         '-c:a', 'aac', '-b:a', '192k',
         ...(settings.keepMetadata ? ['-map_metadata', '0'] : ['-map_metadata', '-1']),
