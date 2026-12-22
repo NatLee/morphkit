@@ -78,7 +78,7 @@
 | `@media (pointer:coarse)` | .tool-btn 40px, dual-handle 22px, swatches 18px, clip-edge 14px, layer/track buttons enlarged, .btn min-height 40px, thumbs 56px, overscroll-behavior:contain on scrollers; .ed-options scrollbar hidden (swipe scrolls) |
 
 Also: `body:has(.editor-overlay), body:has(.drawer-overlay) { overflow:hidden }` (scroll lock) ·
-`.st-note` bottom uses `env(safe-area-inset-bottom)` · viewport meta has `viewport-fit=cover` (index.html) ·
+`.st-note` bottom uses `env(safe-area-inset-bottom)` · `body::before` = the strip under the iOS clock, always `--bar`, z200 · notch at the side: transparent side borders of `env(safe-area-inset-left/right)` on `.topbar`, `.app > main`, `.editor-overlay`, `.pdf-zoom`, `.drawer`; the bottom sheets use it as `left`/`right` · viewport meta has `viewport-fit=cover` (index.html) ·
 **html/body: `overflow-x: clip` (+hidden fallback) and `overscroll-behavior-x: none`** — the page
 never pans sideways (a horizontal drag would trigger the browser's back/forward swipe); horizontal
 strips (.ed-options/.ed-toolbar/.gif-transport) get `overscroll-behavior-x: contain` on coarse pointers.
