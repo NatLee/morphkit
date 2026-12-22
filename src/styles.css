@@ -34,7 +34,8 @@
   --paint-blue: #0284c7;   /* cyan — audio */
   --paint-yellow: #d97706; /* amber — gif */
   --paint-green: #15803d;  /* lime — image */
-  --paint-violet: #7c3aed; /* ultraviolet */
+  --paint-violet: #7c3aed; /* ultraviolet — pdf */
+  --paint-teal: #0f766e;   /* teal — sheet */
   --weave: rgba(28, 46, 100, 0.05);
   --danger: #dc2626;
   --danger-ink: #ffffff; /* text colour on danger surfaces */
@@ -66,6 +67,7 @@
   --paint-yellow: #ffc23e;
   --paint-green: #3ce08c;
   --paint-violet: #a78bfa;
+  --paint-teal: #2dd4bf;
   --weave: rgba(130, 165, 255, 0.06);
   --danger: #ff6b6b;
   --danger-ink: #1a0508;
@@ -1017,7 +1019,7 @@ select optgroup {
 
 .fc-remove { padding: 9px 11px; }
 
-/* the card's "more" menu (save as project, file details) */
+/* the "more" menu of a card or a project file, and the download button's list of formats */
 .fc-more { position: relative; }
 .fc-more > .btn.active { border-color: var(--ink); color: var(--ink); background: var(--panel); }
 
@@ -1028,6 +1030,8 @@ select optgroup {
   z-index: 20;
   width: max-content;
   max-width: min(320px, 82vw);
+  max-height: min(60vh, 460px);
+  overflow-y: auto;
   padding: 4px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
@@ -1053,6 +1057,7 @@ select optgroup {
 }
 
 .fc-menu button:hover:not(:disabled), .fc-menu button:focus-visible { background: var(--accent-soft); }
+.fc-menu button[aria-checked='true'] b { color: var(--accent); }
 .fc-menu button:disabled { opacity: 0.5; cursor: not-allowed; }
 .fc-menu b { font-size: 13.5px; font-weight: 600; }
 .fc-menu span { font-size: 12px; line-height: 1.5; color: var(--ink-dim); }
@@ -3254,7 +3259,8 @@ kbd {
 /* body = page grid | drag-resizable live preview (--pdf-prev-w via useSplitter; ≤760 stacks).
    The aside (and its children — see PdfEditor.tsx) stays MOUNTED and animates its width so
    toggling never pops; `visibility` flips AFTER the slide so hidden content leaves the tab order. */
-.pdf-body { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0 12px; min-height: 0; transition: gap 0.28s ease; }
+/* the page grid keeps room for one thumbnail: in a narrow workspace the preview gives way, not the pages */
+.pdf-body { display: grid; grid-template-columns: minmax(190px, 1fr) auto minmax(0, auto); gap: 0 12px; min-height: 0; transition: gap 0.28s ease; }
 .pdf-body:not(.with-preview) { gap: 0; }
 .pdf-gutter { width: 8px; align-self: stretch; transition: width 0.28s ease; }
 .pdf-body:not(.with-preview) .pdf-gutter { width: 0; pointer-events: none; visibility: hidden; }
@@ -3263,6 +3269,7 @@ kbd {
   flex-direction: column;
   gap: 8px;
   width: min(var(--pdf-prev-w, 400px), 46vw);
+  max-width: 100%;
   min-width: 0;
   max-height: 64vh;
   padding: 10px;
@@ -3531,6 +3538,7 @@ kbd {
 
 /* ============ sheet editor ============ */
 .sheet-editor { display: flex; flex-direction: column; gap: 10px; }
+.editor.ie-inline .sheet-grid { flex: 1 1 auto; min-height: 0; max-height: none; }
 .sheet-tools { flex-wrap: wrap; row-gap: 6px; }
 .sheet-tabs { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
 .sheet-tab {
@@ -3743,8 +3751,42 @@ kbd {
 
 /* mobile focus mode toggle — desktop has room, so the button only shows ≤760 */
 .st-focus-btn { display: none; }
-/* top-bar save proxy: only shown in focus mode when an inline editor is mounted */
-.st-save { display: none; }
+/* "saved by itself": the state, and a button to try again when the browser refused */
+.st-saved {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--ink-faint);
+  white-space: nowrap;
+}
+.st-saved.saved::before { content: '✓ '; color: var(--ok); }
+.st-saved.error {
+  border: 1px solid var(--danger);
+  border-radius: var(--radius);
+  background: none;
+  color: var(--danger);
+  padding: 4px 9px;
+  cursor: pointer;
+}
+
+/* the finished work: one button for the usual format, ▾ for the others */
+.st-download { display: flex; flex: none; }
+.st-download > .btn { border-top-right-radius: 0; border-bottom-right-radius: 0; white-space: nowrap; }
+.st-download-more { height: 100%; padding-inline: 9px; border-top-left-radius: 0; border-bottom-left-radius: 0; border-left: 1px solid color-mix(in srgb, var(--accent-ink) 35%, transparent); }
+.st-download .fc-more > .btn.active { color: var(--accent-ink); background: var(--accent); }
+/* a conversion or the download at work */
+.st-job {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  font-size: 13px;
+}
+.st-job > span:nth-child(2) { min-width: 0; overflow-wrap: anywhere; }
+.st-job .fc-progress { flex: 1 1 80px; min-width: 60px; margin: 0; }
 /* desktop: the assets panel collapses to its head row and the grid gives the space back */
 .st-body:has(.st-assets.collapsed) { grid-template-columns: max-content 0 1fr; }
 .st-body:has(.st-assets.collapsed) .split-gutter { display: none; }
@@ -3761,6 +3803,7 @@ kbd {
   border: 1px solid transparent;
   border-radius: var(--radius);
   padding: 5px 10px;
+  flex: 10 1 120px; /* gives way before the buttons wrap; grows to its limit before the spacer */
   min-width: 120px;
   max-width: 260px;
 }
@@ -3769,7 +3812,7 @@ kbd {
 
 .st-body {
   display: grid;
-  /* assets | drag gutter | workspace (--st-assets-w set inline from Studio's
+  /* files | drag gutter | workspace (--st-assets-w set inline from ProjectWorkspace's
      useSplitter state; min() keeps it sane on narrow windows) */
   grid-template-columns: min(var(--st-assets-w, 252px), 40vw) 8px minmax(0, 1fr);
   gap: 4px;
@@ -3849,8 +3892,10 @@ kbd {
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 8px;
-  flex-wrap: wrap;
 }
+/* one row: the count gives way, the arrow stays at the end */
+.st-assets-head .mx-label { flex: none; white-space: nowrap; }
+.st-assets-head .asset-size { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* phone-only asset-panel collapse toggle (desktop is always expanded) */
 .st-fab, .st-scrim { display: none; }
@@ -3882,6 +3927,7 @@ kbd {
 }
 
 .asset-row {
+  position: relative; /* anchors the "⋯" menu, as wide as the row */
   display: flex;
   align-items: center;
   gap: 8px;
@@ -3894,8 +3940,11 @@ kbd {
 
 .asset-icon { color: var(--ink-dim); display: grid; place-items: center; flex-shrink: 0; }
 
+.asset-list { list-style: none; margin: 0; padding: 0; }
+.asset-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.asset-used { margin-left: 7px; color: var(--ok); font-weight: 600; }
+
 .asset-name {
-  flex: 1;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -3908,21 +3957,72 @@ kbd {
   flex-shrink: 0;
 }
 
-.asset-btns { display: flex; gap: 2px; flex-shrink: 0; }
-
-.asset-btns button {
-  border: none;
+/* what a file does here, in one word; the rest is in its "⋯" menu */
+.asset-do {
+  flex: none;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
   background: none;
-  color: var(--ink-faint);
-  font-size: 13px;
+  color: var(--ink);
+  font: 500 12px var(--font-body);
+  padding: 4px 8px;
   cursor: pointer;
-  padding: 2px 5px;
-  border-radius: 4px;
-  display: grid;
-  place-items: center;
+  white-space: nowrap;
 }
+.asset-do:hover { border-color: var(--accent); color: var(--accent); }
+.asset-row .fc-more { position: static; flex: none; }
+.asset-row .fc-more > .btn { padding: 5px; border-color: transparent; background: none; }
+.asset-row .fc-menu { left: 0; right: 0; width: auto; max-width: none; }
 
-.asset-btns button:hover { color: var(--accent); background: var(--panel); }
+/* an empty project: what goes in, and the button to pick it */
+.start-panel {
+  --c: var(--accent);
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-height: 220px;
+  padding: 26px 20px;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--bg-raised);
+  text-align: center;
+}
+.start-panel p { margin: 0; max-width: 46ch; font-size: 15px; line-height: 1.65; text-wrap: pretty; }
+.start-glyph { color: var(--c); display: grid; place-items: center; width: 62px; height: 62px; border: 1px solid var(--c); border-radius: var(--radius); }
+.start-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.start-panel .start-hint, .start-hint { font-size: 12.5px; color: var(--ink-dim); }
+.vw-emptymix { margin: 0; padding: 18px; border: 1.5px dashed var(--line); border-radius: var(--radius); text-align: center; }
+.vw-preview > .start-panel { border: 0; background: none; min-height: 0; overflow-y: auto; justify-content: safe center; }
+
+/* several files at once: together, or a project each? */
+.mini-modal.start-ask { width: min(520px, 94vw); max-height: 90vh; overflow-y: auto; }
+.start-ask h3 { margin: 0; font-family: var(--font-display); font-weight: 500; font-size: 18px; }
+.start-names { margin: 0; padding-left: 22px; font: 12.5px/1.7 var(--font-mono); color: var(--ink-dim); overflow-wrap: anywhere; }
+.start-names .more { list-style: none; margin-left: -22px; }
+.start-options { display: flex; flex-direction: column; gap: 7px; }
+.start-option {
+  --c: var(--ink-faint);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 13px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--c);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  color: var(--ink);
+  text-align: left;
+  font-family: var(--font-body);
+  cursor: pointer;
+}
+.start-option:hover, .start-option:focus-visible { border-color: var(--c); box-shadow: var(--glow); }
+.start-option svg { color: var(--c); flex: none; }
+.start-option span { display: flex; flex-direction: column; gap: 2px; }
+.start-option b { font-size: 14.5px; font-weight: 600; }
+.start-option small { font-size: 12.5px; line-height: 1.5; color: var(--ink-dim); }
 
 /* ---- mixer timeline ---- */
 
@@ -4110,13 +4210,7 @@ kbd {
 
 .clip-edge:hover { background: var(--accent-soft); }
 
-.mix-empty {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  color: var(--ink-faint);
-  padding: 30px 20px 30px 192px;
-  margin: 0;
-}
+.mixer .tl-scroll[hidden] { display: none; }
 
 .playhead {
   position: absolute;
@@ -4345,10 +4439,10 @@ kbd {
 .pj-uses-head h3 { margin: 0; font-family: var(--font-display); font-weight: 500; font-size: 18px; }
 .pj-uses-head span { font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-faint); }
 
-/* six cards: 3 × 2, 2 × 3 or 1 × 6 — never a lone card on the last row */
+/* "from files" + seven kinds: 4 × 2, 2 × 4 or 1 × 8 — never a lone card on the last row */
 .pj-uses {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
 }
 
@@ -4382,6 +4476,7 @@ kbd {
 .ut-video { --c: var(--paint-red); }
 .ut-pdf { --c: var(--paint-violet); }
 .ut-text { --c: var(--accent); }
+.ut-sheet { --c: var(--paint-teal); }
 
 /* "New project" sits next to the title, however long the list gets; the search box follows it */
 .pj-new { display: inline-flex; align-items: center; gap: 6px; }
@@ -4491,7 +4586,7 @@ kbd {
 .pj-main { min-width: 0; }
 .pj-main > .pj-grid, .pj-main > .pj-list { margin-top: 0; }
 
-/* the ways to start a project: six things to make + a file to start from */
+/* the ways to start a project: files to start from + a card per kind */
 .np { display: flex; flex-direction: column; gap: 12px; }
 .np .pj-uses-head { margin: 0; }
 .st-launcher > .np, .pj-main > .np { margin-top: 18px; }
@@ -4514,8 +4609,7 @@ kbd {
 .np-drop b { font-size: 14px; font-weight: 600; }
 .np-drop span { font-size: 12.5px; color: var(--ink-dim); }
 .np-drop:hover, .np-drop.hot { border-color: var(--accent); background: var(--accent-soft); }
-.np-msg { margin: 0; font-size: 13px; color: var(--warn); }
-.mini-modal.np-modal { width: min(820px, 94vw); max-height: 90vh; overflow-y: auto; }
+.mini-modal.np-modal { width: min(1020px, 94vw); max-height: 90vh; overflow-y: auto; }
 
 /* phones and narrow windows: the rail becomes one row of chips above the list */
 @media (max-width: 760px) {
@@ -4562,31 +4656,7 @@ kbd {
 .tb-gif { border-color: var(--paint-yellow); color: var(--paint-yellow); }
 .tb-video { border-color: var(--paint-red); color: var(--paint-red); }
 .tb-pdf { border-color: var(--paint-violet); color: var(--paint-violet); }
-
-.picker-panel {
-  border: 1.5px dashed var(--line-strong);
-  border-radius: var(--wobble-lg);
-  background: var(--bg-raised);
-  padding: 26px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  align-items: flex-start;
-  animation: rise 0.3s ease backwards;
-}
-
-.picker-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.picker-list .btn {
-  max-width: 260px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  display: inline-block;
-}
+.tb-sheet { border-color: var(--paint-teal); color: var(--paint-teal); }
 
 /* inline editor workspaces (image / gif projects) */
 .ie-inline-wrap {
@@ -4692,7 +4762,7 @@ kbd {
   gap: 8px;
 }
 
-.vw-extract .btn { flex: 1 1 auto; justify-content: center; }
+.vw-extract .btn { flex: 1 1 auto; justify-content: center; white-space: normal; } /* a narrow column: two lines beat a cut-off label */
 
 .vw-note {
   margin: 0;
@@ -4793,16 +4863,6 @@ kbd {
   width: 13px;
   height: 13px;
   accent-color: var(--accent);
-}
-
-.vw-pick {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  align-items: center;
-  padding: 16px;
-  overflow-y: auto;
-  max-height: 100%;
 }
 
 .frame-modal { width: min(560px, 94vw); }
@@ -5195,7 +5255,7 @@ html:has(.drawer-overlay) { overflow-y: clip; }
   .pj-search { flex-basis: 100%; max-width: none; font-size: 16px; } /* 16px: no iOS focus zoom */
   .vw-preview { height: 26vh; }
   .gif-preview canvas { max-height: 40vh; } /* ignore persisted desktop px on phones */
-  .picker-panel { padding: 18px 16px; }
+  .start-panel { padding: 18px 16px; }
 
   /* iOS zooms into any focused field under 16px — main-flow controls only */
   .ed-input, .cp-hex, .num-sm, .size-field input,
@@ -5364,8 +5424,10 @@ html:has(.drawer-overlay) { overflow-y: clip; }
   .studio.st-focus .st-main { padding-bottom: 0; }
   .studio.st-focus .split-gutter { display: none; }
   .studio.st-focus .type-badge,
-  .studio.st-focus .st-export,
-  .studio.st-focus .st-del { display: none; }
+  .studio.st-focus .st-more,
+  .studio.st-focus .st-saved:not(.error) { display: none; }
+  .studio.st-focus .st-job { margin: 0 12px 10px; }
+  .studio.st-focus .start-panel { margin: 0 12px calc(12px + env(safe-area-inset-bottom, 0px)); }
   .studio.st-focus .st-bar { gap: 8px; }
   /* assets become a bottom sheet behind the layers-style FAB */
   .studio.st-focus .st-assets {
@@ -5423,16 +5485,9 @@ html:has(.drawer-overlay) { overflow-y: clip; }
     line-height: 18px;
     text-align: center;
   }
-  /* the inline editor's own footer is hidden — the top-bar .st-save proxy
-     (kept in DOM so :has() below can mirror its mounted/disabled state)
-     dispatches INLINE_SAVE_EVT, which every inline editor listens for */
+  /* the inline editor's footer only holds hints: no room for them on a phone */
   .studio.st-focus .editor.ie-inline .ed-foot { display: none; }
-  .studio.st-focus:has(.editor.ie-inline .ed-foot) .st-save { display: inline-flex; }
-  .studio.st-focus:has(.editor.ie-inline .ed-foot .btn-accent:disabled) .st-save {
-    opacity: 0.45;
-    pointer-events: none;
-  }
-  /* the bar hosts back/name/assets/save/focus on one phone row — icon-only back,
+  /* the bar hosts back/name/files/download/focus on one phone row — icon-only back,
      the name yields, and the spacer goes (flex handles the middle) */
   .studio.st-focus .st-back-txt { display: none; }
   .studio.st-focus .st-bar .opt-spacer { display: none; }
@@ -5805,7 +5860,7 @@ html:has(.drawer-overlay) { overflow-y: clip; }
   .lp-ops button { padding: 8px 2px; }
   .trk-btns button { width: 30px; height: 24px; }
   .clip-edge { width: 14px; }
-  .asset-btns button { font-size: 15px; padding: 4px 7px; }
+  .asset-do { padding: 8px 11px; }
   .thumb img { height: 56px; }
   .btn { min-height: 40px; }
   .btn-sm { min-height: 36px; }
@@ -5829,7 +5884,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .lang-switch button:active,
 .st-tabs button:active,
 .trk-btns button:active,
-.asset-btns button:active,
+.asset-do:active,
 .layer-btns button:active {
   transform: translateY(1px) scale(0.97);
   transition-duration: 0.06s;

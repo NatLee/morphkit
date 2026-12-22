@@ -42,9 +42,9 @@ one or two lines to update its map.
 
 | Map | Read before opening |
 |---|---|
-| `docs/claude/app-shell.md` | App.tsx, Hero, DropZone, FileCard, FormatExplorer, RecentProjects, SettingsPanel, DualRange, Overlay, ConfirmDialog, FramePicker, InfoTip, InstallPrompt |
+| `docs/claude/app-shell.md` | App.tsx, Hero, DropZone, FileCard, FormatExplorer, RecentProjects, MoreMenu, SettingsPanel, DualRange, Overlay, ConfirmDialog, FramePicker, InfoTip, InstallPrompt |
 | `docs/claude/editors.md` | ImageEditor.tsx (2k lines), GifEditor.tsx, PdfEditor.tsx, PdfPasswordModal.tsx, DocEditor.tsx, SheetEditor.tsx, QrTool.tsx |
-| `docs/claude/studio.md` | Studio.tsx (1.4k), Mixer.tsx, VideoWorkspace.tsx, MediaEditor.tsx |
+| `docs/claude/studio.md` | Studio.tsx, ProjectList.tsx, ProjectWorkspace.tsx, StartFromFiles.tsx, Mixer.tsx, VideoWorkspace.tsx, MediaEditor.tsx |
 | `docs/claude/libs.md` | every lib/*.ts, types.ts, i18n.tsx mechanics |
 | `docs/claude/styles.md` | styles.css section index + responsive/mobile architecture |
 
@@ -67,13 +67,13 @@ and i18n key or `{placeholder}` gaps. Rules, triggers, and rationale: `docs/clau
 | `components/Hero.tsx` | Home headline (tagline + title) only; folds away once files are listed |
 | `components/FormatExplorer.tsx` | Home "I have a ___ file and want to…": kind buttons (+ document sub-types), the formats that open, the jobs (lib/tasks), the outputs with what each needs and lets you adjust, "set it up" (a format pick = `formatTask`), a search box (extensions, outputs, jobs) and an "all formats" table (rows = what you have, columns = outputs). Everything from lib/formatMap |
 | `components/RecentProjects.tsx` | Home "Continue": the `RECENT_PROJECTS` (3) projects changed last, one click into each (App `openProject`); only when there are projects |
-| `components/DropZone.tsx` | Accepts every extension `detectKind` knows (`ACCEPT`), multi-file; optional blank-note link |
-| `components/FileCard.tsx` | Thumbnail, chips, edit/convert/download/copy-to-clipboard buttons, the file's own options (override chips + the controls that apply to its conversion), a "more" menu (save as project, file details), warnings, ConvertError message |
+| `components/DropZone.tsx` | Accepts every extension `detectKind` knows (`ACCEPT`), multi-file, and project backups (.zip); optional blank-note link |
+| `components/FileCard.tsx` | Thumbnail, chips, edit/convert/download/copy-to-clipboard buttons, the file's own options (override chips + the controls that apply to its conversion), "open as project", a "more" menu (file details), warnings, ConvertError message |
 | `components/SettingsPanel.tsx` | The drawer: every setting as the DEFAULT for new files, drawn section by section from `lib/settingFields`; only ever mounted inside the drawer |
 | `components/SettingControl.tsx` | One setting as a form control (select / range / check) from its `SettingField` description — shared by the drawer and the file cards |
 | `components/SizeViz.tsx` | The size pictures: `SizeCompare` (source vs result on one scale, size target as a tick), `StackBar` (one total split into coloured parts + a legend with the numbers), `Meter` (one quantity against its limit). Numbers come from `lib/sizeStats` |
 | `components/InstallPrompt.tsx` | PWA install card: `beforeinstallprompt` capture (Android/desktop) or iOS share-hint; 14-day dismiss (localStorage `morphkit-install-dismissed`); hidden when standalone |
-| `components/MoreMenu.tsx` | The "⋯" button + menu for less-used actions (`MoreMenuItem`: label, hint, disabled, onSelect); closes on a pick, a click elsewhere and Escape. Used by FileCard and the project cards; styled by `.fc-more`/`.fc-menu` |
+| `components/MoreMenu.tsx` | The "⋯" button + menu for less-used actions (`MoreMenuItem`: label, hint, disabled, onSelect); closes on a pick, a click elsewhere and Escape. `trigger` replaces the "⋯" (the download button's format list). Used by FileCard, the project cards, the project bar and its file rows; styled by `.fc-more`/`.fc-menu` |
 | `components/InfoTip.tsx` | `(i)` glyph + fixed-position portal tooltip (`.tip-pop`) |
 | `components/Overlay.tsx` | Portal-to-body modal backdrop — use for ALL modals (see invariant 17) |
 | `components/ConfirmDialog.tsx` | Second step before an action the user must agree to: Studio project and asset deletes (`tone` danger, the default) and the OCR download (`tone` accent). Overlay + alertdialog, Cancel holds the focus, Escape cancels |
@@ -112,7 +112,7 @@ and i18n key or `{placeholder}` gaps. Rules, triggers, and rationale: `docs/clau
 | `lib/pdf.ts` | pdf.js (lazy + `?url` worker) `openPdf(bytes, password?)` (throws `PdfPasswordError` need/wrong)/`closePdf`/`renderPage`/`pdfInfo`/`readNotes`/`sniffEncrypted`; `getPlainBytes` (qpdf decrypt cache); conversions `pdfToImages` (multi-page → ZIP; render scale from settings), `pdfToText`, `rasterizePdf` (plan B); pdf-lib `buildPdf(PageSpec[], {watermark, encrypt, title, author})` — rotate/flip (embedPage), overlay PNG, sticky notes (strip + rewrite), watermark (canvas-rendered text or image), qpdf encrypt; `mergeToPdf(inputs w/ passwords)`, `imageToPdf`; user↔display coordinate helpers |
 | `lib/pdfTools.ts` | Whole-document PDF tools (pdf-lib passed in, never imported statically): page numbers (`pageNumberLabel`, `pageNumberSpot` in DISPLAY fractions → `displayToUser`; Helvetica, ASCII formats), `squeezeImages` (re-encode RGB/grey 8-bit DCT images under `SQUEEZE_PRESETS`, keep any that would not shrink 10%), `inkShare` + `BLANK_INK_SHARE` for the blank-page finder |
 | `lib/qpdf.ts` | qpdf-wasm (lazy, `qpdf.wasm?url`): `decryptPdf(bytes, pw)` / `encryptPdf(bytes, user, owner)` (AES-256) — fresh module per call, `QpdfError` carries the CLI log |
-| `components/PdfEditor.tsx` | **PDF page editor** (modal + Studio `inline`): page-thumb grid + live preview over a `PPage[]` list (source = loaded PDF+index / image blob / blank) with NON-DESTRUCTIVE decorations — rotate, flipH/V, drawing `overlay` (nested ImageEditor → pixel-diff → transparent PNG in page user space; vectors untouched), sticky `notes` (real /Text annots, read back on load), `watermark` flag (doc-level text/image settings), undo/redo. Insert from PDFs+images, blank, dup/move/reverse/drag reorder. Export dialog: scope all/selected, split→ZIP, title/author, AES-256 encrypt, page numbers (numbered as the whole document even when split), image compression. Toolbar "find blank pages" selects pages by `inkShare` for the user to delete. Encrypted sources prompt via `PdfPasswordModal`; export decrypts with qpdf (`getPlainBytes`) else rasterizes |
+| `components/PdfEditor.tsx` | **PDF page editor** (modal + in PDF projects, where the page list is the saved document): page-thumb grid + live preview over a `PPage[]` list (source = loaded PDF+index / image blob / blank) with NON-DESTRUCTIVE decorations — rotate, flipH/V, drawing `overlay` (nested ImageEditor → pixel-diff → transparent PNG in page user space; vectors untouched), sticky `notes` (real /Text annots, read back on load), `watermark` flag (doc-level text/image settings), undo/redo. Insert from PDFs+images, blank, dup/move/reverse/drag reorder. Export dialog: scope all/selected, split→ZIP, title/author, AES-256 encrypt, page numbers (numbered as the whole document even when split), image compression. Toolbar "find blank pages" selects pages by `inkShare` for the user to delete. Encrypted sources prompt via `PdfPasswordModal`; export decrypts with qpdf (`getPlainBytes`) else rasterizes |
 | `components/PdfPasswordModal.tsx` | Overlay password prompt; caller verifies with pdf.js before it closes (`onSubmit → Promise<boolean>`, shake on wrong) — password lives in memory only |
 
 ### Documents
@@ -124,7 +124,7 @@ and i18n key or `{placeholder}` gaps. Rules, triggers, and rationale: `docs/clau
 | `lib/cjkFont.ts` | On-demand Noto Sans TC/JP/KR for selectable-text PDFs: parse Google css2 `unicode-range` blocks, download ONLY the woff2 subsets the document's codepoints touch, wawoff2 (classic-script injected Emscripten) decompresses woff2→TTF for pdf-lib subsetting; `segment()` splits strings into per-subset runs |
 | `lib/pptx.ts` | PPTX read WITHOUT a library (fflate unzip + DOMParser over slide OOXML: text runs w/ b/i, bullets by `lvl`, tables, embedded images → data URIs; slide order via presentation.xml rels; one `<section data-slide>` per slide with `<hr data-page-break>` between slides) · write via pptxgenjs, lazy (`blocksToPptx`: h1/h2 or `---`/pagebreak start a slide, bullets/tables/images placed) |
 | `components/DocEditor.tsx` | Source textarea + live preview (split/source/preview) for md/html/json/text docs; DOCX and PPTX edit as Markdown and are rebuilt on save; sheets go to SheetEditor instead; Ctrl+S saves, Tab inserts |
-| `components/SheetEditor.tsx` | Spreadsheet GRID editor (csv/tsv/xlsx/xls/ods): tab per sheet (add/delete/rename, workbooks only), cell inputs w/ Enter/Tab/arrow nav, insert/delete/move rows+cols, sort by column, undo, row 0 styled as the header, 300-row windows w/ "show more"; save = xlsx of all sheets (xls/ods come back as .xlsx) or csv/tsv text of the active sheet |
+| `components/SheetEditor.tsx` | Spreadsheet GRID editor (csv/tsv/xlsx/xls/ods): tab per sheet (add/delete/rename, workbooks only), cell inputs w/ Enter/Tab/arrow nav, insert/delete/move rows+cols, sort by column, undo, row 0 styled as the header, 300-row windows w/ "show more"; modal + sheet projects; save = xlsx of all sheets (xls/ods come back as .xlsx) or csv/tsv text of the active sheet |
 
 ### Editors
 
@@ -146,12 +146,25 @@ and i18n key or `{placeholder}` gaps. Rules, triggers, and rationale: `docs/clau
 
 | File | Role |
 |---|---|
-| `components/Studio.tsx` | **Typed projects** — shown to users as 專案 / Projects, the code keeps the name Studio (App `mode==='studio'`): launcher (first visit explains what a project is and shows the ways to start one in the page; later "New project" sits in the top bar and opens them as a dialog — six use cards + start from a file — and a rail of filters (type with its space, not backed up, trash) + the storage facts sit beside the list; type is immutable; deleting moves a project to a 30-day trash (restore / delete for good); zip import/export w/ id remap, export stamps the backup), workspace routing for the 6 types (audio→Mixer, image→inline ImageEditor w/ persisted layers, gif→inline GifEditor, video→VideoWorkspace, pdf→inline PdfEditor, text→inline DocEditor), primary-asset pickers (◎), blank canvas, new-project-from-asset |
-| `components/VideoWorkspace.tsx` | Video project: preview + trim (DualRange) + embedded Mixer; export = renderMixWav → `muxVideo` → MP4 |
-| `components/Mixer.tsx` | Multi-track timeline: sticky track heads (name/M/S/gain), draggable+edge-trimmable clips w/ waveform canvas, ruler seek, playhead rAF, split-at-playhead, mic recording (MediaRecorder→asset→new track), WAV export |
-| `lib/studioTypes.ts` | `ProjectType` (6 types), `Clip`/`Track`/`MixerDoc`/`ImageDoc`/`VideoDoc`/`ProjectRec` (+ `deletedAt`, `exportedAt`)/`AssetRec`, `empty*` factories, trash rules (`TRASH_DAYS`, `isTrashed`, `trashDaysLeft`, `trashExpired`), `backupState`, `INLINE_SAVE_EVT`, `uid()` |
-| `lib/projectList.ts` | What the Projects page lists: `ProjectFilter` (all / a type / `unsaved` / `trash`), `matchesFilter`, `liveFilter` (an emptied choice falls back to all), `filterCounts` (the rail numbers), `matchesQuery` (search box: every word in the name), `ageGroup`/`groupByAge` (today · 7 days · 30 days · older), and `projectTypeFor(name, kind, mime)` — the ONE rule for which project a file starts (invariant 36); `TYPE_META`/`PROJECT_TYPES`/`KIND_GLYPH` (per project type: name, use, description, glyph, colour — the Projects page and the home "Continue" strip) |
-| `lib/idb.ts` | IndexedDB `morphkit-studio`: `projects` store + `assets` store (index `projectId`) |
+| `components/Studio.tsx` | The Projects place — shown to users as 專案 / Projects, the code keeps the name Studio (App `mode==='studio'`): owns the project records, saving (`Saver`), trash (30 days), backups; shows the list or the open project |
+| `components/ProjectList.tsx` | The launcher: what a project is + the ways to start one (first visit in the page, later behind "New project"), the rail of filters with storage facts, the cards |
+| `components/ProjectWorkspace.tsx` | One open project of any of the 7 types: files in (`addFiles` → inbox → `settle`), the editor of its type, the download button with every format, the file list, phone focus mode |
+| `components/StartFromFiles.tsx` | `useStartFromFiles`: files → project(s), with the "together or one each?" dialog; also restores backups. Used by App and Studio |
+| `components/StartPanel.tsx` | What an empty project shows: what goes in, and the button to pick it |
+| `components/BlankCanvasDialog.tsx` | Size presets for an empty picture or GIF frame |
+| `components/TypeGlyph.tsx` | The icon of a project type |
+| `components/VideoWorkspace.tsx` | Video project: preview + trim (DualRange) + embedded Mixer; the workspace exports it (renderMixWav → `muxVideo`) |
+| `components/Mixer.tsx` | Multi-track timeline: sticky track heads (name/M/S/gain), draggable+edge-trimmable clips w/ waveform canvas, ruler seek, playhead rAF, split-at-playhead, mic recording (MediaRecorder→asset→new track), "one after another" |
+| `lib/studioTypes.ts` | `ProjectType` (7 types), the documents (`MixerDoc`/`ImageDoc`/`VideoDoc`/`PdfDoc`/`GifDoc`), `ProjectRec` (+ `inbox`, `deletedAt`, `exportedAt`)/`AssetRec`/`InboxItem`, `empty*` factories, trash rules (`TRASH_DAYS`, `isTrashed`, `trashDaysLeft`, `trashExpired`), `backupState`, what editors and workspace agree on (`ProjectBinding`, `EditorHandle`), `uid()` |
+| `lib/projectFiles.ts` | The ONE table of which project takes which file and how (`useIn`, `projectTypeFor`, `projectTypesFor`, `acceptFor`) and which formats come out (`projectFormats`, `downloadFormat`). Invariant 36 |
+| `lib/projectDoc.ts` | Pure operations on records: `projectFromFiles`, `upgradeProject` (old records), `assetsUsedBy`, `withoutAsset`, `withNewIds`, `primaryAsset` |
+| `lib/projectZip.ts` | Backup ZIPs: `packProject` / `unpackProject` |
+| `lib/saver.ts` | `Saver`: debounced automatic writes with flush, cancel, retry and a state for the "Saved" chip |
+| `lib/mixDoc.ts` | Pure edits of a mixer document: `withSound`, `soundClip`, `arrangeInSequence` |
+| `lib/projectThumbs.ts` | The picture on a project card |
+| `lib/dataUrl.ts` | Blob ↔ data URL, for pictures stored inside a document |
+| `lib/projectList.ts` | What the Projects page lists: `ProjectFilter` (all / a type / `unsaved` / `trash`), `matchesFilter`, `liveFilter` (an emptied choice falls back to all), `filterCounts` (the rail numbers), `matchesQuery` (search box: every word in the name), `ageGroup`/`groupByAge` (today · 7 days · 30 days · older); `TYPE_META`/`PROJECT_TYPES`/`KIND_GLYPH` (per project type: name, use, description, glyph, colour — the Projects page and the home "Continue" strip) |
+| `lib/idb.ts` | IndexedDB `morphkit-studio`: `projects` store + `assets` store (index `projectId`); `storeProject` writes a new one with its files |
 | `lib/audioEngine.ts` | AudioBuffer decode cache (assetId-keyed), `playMix` live graph (solo/mute logic), `renderMixWav` OfflineAudioContext, `peaks` for waveforms |
 | `lib/wav.ts` | AudioBuffer → 16-bit PCM WAV |
 | `lib/useMediaQuery.ts` | `useMediaQuery(query)`: whether a media query matches, live (the launcher uses rows on phones) |
@@ -169,12 +182,12 @@ and i18n key or `{placeholder}` gaps. Rules, triggers, and rationale: `docs/clau
 8. **ImageEditor history**: each entry (`HistEntry`) snapshots every layer's pixels plus the base `Blob` (shared by reference); geometry ops (crop/rotate/flip/resize) go through `transformLayers` + `swapBase`. The full layer rules are in 18.
 9. Build output goes nowhere near the repo: `dist/` is gitignored.
 10. Bullet-proof rule: after edits run `npx tsc` — the project is strict-mode clean.
-11. **Studio persistence**: `savePatch` debounces the IndexedDB write by 500 ms; clips reference assets by id — deleting an asset must strip its clips AND `dropAssetBuffer`.
+11. **Projects save themselves**: every change goes through `patch` (Studio) or `rewrite` (a file edited in place) into the `Saver`; there is no save button. Leaving, backing up and deleting `flush()` or `cancel()` first. Documents reference files by asset id — removing an asset goes through `withoutAsset` AND `dropAssetBuffer`.
 12. **AudioContext** is created lazily (user gesture) — never at module load. Buffers must be decoded (cache warm) before `playMix`/`renderMixWav`; Studio warms the cache on project load.
 13. **MediaEdit trim preview**: never seek-back on reaching trim end (causes visible shake); trim handles scrub `currentTime` instead.
-14. **Typed projects**: `ProjectRec.type` is set at creation and immutable; legacy records without `type` are 'audio'. `savePatch` updates `curRef` synchronously — required for rapid patch bursts (trim drags, `onLayersChange`). The async init load MERGES into `projects` and only fills a null `curId` — clobbering either wipes a project created before the IndexedDB read resolves (savePatch then no-ops on a null curRef and the record never persists).
-15. **ImageEditor inline mode**: `initialLayers` is consumed once at mount, so the inline editor is keyed by its base asset id. Pseudo-Items passed to inline editors MUST be memoized or the init effect loops.
-16. **muxVideo**: audio timeline aligns to the TRIMMED video start; wav is rendered by OfflineAudioContext first, then mapped `-map 0:v -map 1:a -shortest`.
+14. **Typed projects**: `ProjectRec.type` is set at creation and immutable; legacy records without `type` are 'audio'. `patch` updates `curRef` synchronously — required for rapid bursts (trim drags, `onLayersChange`) — and ignores a project that is not open any more (late jobs). Async code in the workspace reads `latest()`, never the `project` prop. The async init load MERGES into `projects` and never replaces an open project — clobbering wipes a project created before the IndexedDB read resolves.
+15. **Inline editors**: `initialLayers` is consumed once at mount, so the image editor is keyed by its base asset id + `epoch`. Pseudo-Items passed to inline editors MUST be memoized or the init effect loops. Never key an editor by something its own edits change (blob size): it would remount while the user types.
+16. **muxVideo**: audio timeline aligns to the TRIMMED video start; wav is rendered by OfflineAudioContext first, then mapped `-map 0:v:0 -map 1:a:0 -af apad -shortest`: the film decides the length, shorter music is followed by silence. Tracks REPLACE the film's own sound (the workspace says so); without tracks the video is an ordinary conversion.
 17. **Modals MUST portal to `<body>`** (`components/Overlay.tsx`, or `createPortal` directly). Any ancestor transform/filter makes itself the containing block for `position:fixed`, which clips the backdrop. Keyframe endings should also be `transform: none` for the same reason — AND transform-animating entrances must fill `backwards`, never `both`/`forwards`: a FINISHED fill keeps a transform on the element (Chrome reports an identity matrix even for an end frame of none), which overrides the element's own transform (bottom-sheet slides silently freeze — animations beat inline styles) and makes it the containing block for fixed descendants. Bit the Studio assets sheet via rise/panelIn.
 18. **Layer model is RASTER**: a `Layer` IS a canvas (`pixRef: Map<id, HTMLCanvasElement>`, persisted as `src` dataURL). Every tool paints into the active layer; there are no sub-objects. Rendering composites each layer through a scratch canvas (mask via `destination-in`, then alpha+blend). Geometry ops (crop/rotate/resize) must run `transformLayers` so every layer canvas follows the base. History snapshots ALL layer pixels (cap 14) — keep it that way or undo desyncs.
     **Eraser** = `destination-out` stroke into the active layer. Because the base is composited
@@ -193,7 +206,7 @@ and i18n key or `{placeholder}` gaps. Rules, triggers, and rationale: `docs/clau
     encoder-specific and point opposite ways — libmp3lame 0(best)…9, libvorbis
     0…10(best) — so `audioQuality` is mirrored for vorbis. Native AAC VBR is
     experimental, so m4a always uses `-b:a`.
-21. **Cross-type imports**: asset-panel ↧ routes by project type (Studio `importAssetToEditor`). Image layers persist as full-resolution PNG dataURLs in `Layer.src` (written by `commitPixels`, saved under `ImageDoc.layers`). GIF appends contain-fit imported frames to its own canvas size. GIF→video conversion is capped at 15 MB.
+21. **Files into projects**: nothing puts a file into a document directly. `addFiles` / `queueAsset` append to `inbox`, `settle` or the open editor takes it out in the SAME patch that adds the result — so a reload in between neither loses nor doubles it. Conversions on the way in go through `convertFile`. Image layers persist as full-resolution PNG dataURLs in `Layer.src` (written by `commitPixels`, saved under `ImageDoc.layers`). GIF appends contain-fit imported frames to its own canvas size.
 22. **Mobile layer** (end of styles.css; details in `docs/claude/styles.md`): the page must NEVER
     scroll horizontally — html/body carry `overflow-x: clip` + `overscroll-behavior-x: none`
     (a sideways pan on mobile triggers the browser's back-swipe); viewport-wide decorations get
@@ -201,21 +214,18 @@ and i18n key or `{placeholder}` gaps. Rules, triggers, and rationale: `docs/clau
 23. **Mobile image editor** (≤720, **≤540px tall**, or coarse-pointer ≤920 — landscape phones, squat PWA windows and touch tablets get the same treatment; the OR-condition media queries are self-sufficient: they reset overlay padding + editor max-width/radius because the generic ≤640 rules do not apply at 844×390): layers panel becomes a fixed bottom sheet (`.layers-panel.open`, `panelOpen` state + `.lp-fab` toggle + `.lp-scrim` in ImageEditor.tsx). ≤640 the modal editor with `.ie-layout` is a **100dvh paint-app GRID** — canvas owns the screen, `.ed-toolbar` becomes a 50px vertical scrolling left rail, `.ed-options` a thin bottom strip, foot last (`.kbd-hints` hidden). The inline editor gets the same rail grid ≤760, where the rail is `position:absolute; inset:0` inside its own grid area (the editor is `position:relative`) — its ~900px content MUST stay out of track sizing or the height:auto studio chain grows the page to fit (a vh `max-height` cap did that job before but left the rail border ending mid-air); both app rails carry a bottom mask-image fade + 26px bottom padding as the scroll hint. The inline `.ie-viewport` is a flex box with `.ie-inner{margin:auto}` so the canvas centers instead of hugging the top-left (same trick as the modal). Focus mode adds `env(safe-area-inset-top)` to `.studio.st-focus` — the topbar that normally carries the notch padding is hidden there — and EVERY project type goes FULL-BLEED in focus: app gutter zeroed, `.studio.st-focus` is exactly 100dvh (a real `height`, not min-height — WebKit doesn't stretch flex children from min-height alone), inline editors shed their card chrome, and the bottom-most surface (image options strip / editor body / mixer / vw) carries `env(safe-area-inset-bottom)` itself so nothing shows under it. Non-grid inline editors get `overflow-y:auto` (the studio no longer grows). The base `.ie-layout` is `align-items:start` — the modal override needs `stretch` or the viewport collapses.
 24. **App-mode media condition**: the stacked studio, focus mode, and the editor app layouts share
     ONE breakpoint family — `(max-width:760px), (max-height:540px), (pointer:coarse) and (max-width:920px)`
-    (`APP_MQ` in Studio.tsx MUST mirror the styles.css stacked-studio block; it drives auto-focus +
+    (`APP_MQ` in ProjectWorkspace.tsx MUST mirror the styles.css stacked-studio block; it drives auto-focus +
     the assets-panel default). Single-column workspace tracks are `minmax(0,1fr)`, never bare `1fr` —
     a wide workspace's min-content (mixer lanes, pdf toolbar) blows a bare `1fr` track past the screen
     edge — and the `.st-body` single-column rule must repeat `.st-body:has(.st-assets.collapsed)`
     (that selector outranks a bare class, so the desktop max-content collapse template would win on
     phones, where assets start collapsed) AND pin rows to `auto minmax(0,1fr)` (default auto rows +
     align-content stretch split the leftover height with the fit-content assets row → dead band). In focus mode `.studio` reclaims the hidden chrome's height;
-    the assets toggle (`.st-fab` + badge) and the `.st-save` proxy live in the TOP `.st-bar` (nothing
-    floats over the bottom) — `.st-save` dispatches `INLINE_SAVE_EVT` (lib/studioTypes) and every
-    inline editor (Image/Gif/Pdf/Doc) listens while inline; the editors' `.ed-foot` is hidden in
-    focus but stays in the DOM so `:has()` mirrors mounted/disabled state onto `.st-save`.
+    the assets toggle (`.st-fab` + badge), the download button and the project menu live in the TOP `.st-bar` (nothing
+    floats over the bottom); the editors' `.ed-foot` is hidden in focus.
 25. **PDF**: `Kind` includes `'pdf'` — every `kind` switch needs a pdf arm (FileCard icons/labels,
-    `extractMeta`, `convertFile`, editor routing, Studio `TYPE_META`/`primaryAsset`/`pseudoItem`).
-    PDFs are a Studio type (`pdfAssetId`; inline PdfEditor writes back via `replaceAssetBlob` like
-    GIF, split-to-ZIP is hidden inline). pdf.js, pdf-lib and qpdf-wasm are lazy `import()`s — never
+    `extractMeta`, `convertFile`, editor routing, the class table in lib/projectFiles).
+    PDF projects keep a page list (`pdfDoc`) over untouched files; the PDF is built only when it is downloaded. pdf.js, pdf-lib and qpdf-wasm are lazy `import()`s — never
     import them statically or the main bundle grows ~3 MB. `PDFDocumentProxy` has no `destroy()`: use
     `closePdf(doc)` (the loading task owns teardown). PDF→raster of a multi-page doc yields a ZIP
     (`outName` swaps to `.zip`). Image→PDF and all PDF jobs go through the app semaphore, not the
@@ -223,7 +233,8 @@ and i18n key or `{placeholder}` gaps. Rules, triggers, and rationale: `docs/clau
     portal to body and React bubbles portal clicks to the React parent (the backdrop's onClose).
     **Encryption**: pdf.js reads encrypted files given `password`; pdf-lib cannot — export goes
     through `getPlainBytes` (qpdf-wasm decrypt, plan A) and falls back to `rasterizePdf` (plan B).
-    Passwords live on `Item.pdfPassword` / PdfEditor `SrcDoc` only — NEVER in localStorage/IndexedDB.
+    Passwords live on `Item.pdfPassword` / PdfEditor `SrcDoc` only — NEVER in localStorage/IndexedDB
+    (so an encrypted file in a project asks again on every visit, and "encrypt" in the export dialog is not remembered).
     `runConvert` catching `PdfPasswordError` resets the item and opens the prompt (`pwFor`).
     **Coordinate spaces**: notes/overlays are stored in page USER space (unrotated media box) so
     later rotate/flip keeps them glued to content; display ↔ user via `userToDisplay`/
@@ -240,8 +251,7 @@ and i18n key or `{placeholder}` gaps. Rules, triggers, and rationale: `docs/clau
     lib/docPaint — selectable vector text (default, invariant 28) and raster pages (fallback, or when
     `docPdfText` is off: CJK still renders, text is not selectable — say so in UI copy); PNG output is
     always raster. turndown-gfm only converts tables with a header row and chokes on `<p>` inside cells
-    → `normalizeTablesForMd` runs before every html→md. Only text-ish docs (`isTextDoc`) become Studio
-    projects (invariant 29): `openAsProject` bails on the others and FileCard hides their button. Every
+    → `normalizeTablesForMd` runs before every html→md. Every
     doc library is a lazy `import()` (mammoth, xlsx, marked, turndown + gfm, docx, pptxgenjs).
 28. **Doc→PDF text mode** (`settings.docPdfText`, default ON): pdf-lib needs raw sfnt tables, so
     Google's woff2 subsets are decompressed by wawoff2 loaded as a CLASSIC SCRIPT via
@@ -256,9 +266,8 @@ and i18n key or `{placeholder}` gaps. Rules, triggers, and rationale: `docs/clau
     boundary: it round-trips as `---` through Markdown, the paginator/docx writer treat it as a
     page break (attribute present) vs a rule (bare hr), and `blocksToPptx` starts a new slide on
     h1/h2 OR hr. Sheets route to SheetEditor (docTypeOf === 'sheet'), other docs to DocEditor;
-    plain .txt edits in Markdown mode but saves verbatim bytes. Text-ish docs (`isTextDoc`:
-    md/txt/html/json) can open as Studio TEXT projects (`textAssetId` + inline DocEditor writing
-    back via `replaceAssetBlob`); sheets/pptx cannot. Ctrl+V of plain TEXT (no files)
+    plain .txt edits in Markdown mode but saves verbatim bytes. In projects: text documents are edited as they are, Word and
+    slides are turned into Markdown first, sheets have a project type of their own (table in lib/projectFiles). Ctrl+V of plain TEXT (no files)
     creates a note-N.md doc item and opens the editor (`addNote`) — inputs/textareas excluded.
 30. **PWA**: `public/sw.js` caches by `VERSION` const — bump it whenever caching semantics change or stale shells linger; ffmpeg core (unpkg) + Google Fonts are cached cross-origin by hostname allowlist. SW registers PROD-only (dev HMR fights a cached shell). Theme is 3-state (auto=follow OS, default / light / dark — `useTheme` in App.tsx; auto listens to `prefers-color-scheme` live). `theme-color` meta hexes live in TWO places (index.html inline script for first paint, `THEME_COLORS` in App.tsx) and must match `--bg` light/dark. ≤640 the bottom `.m-tabbar` (home / projects / settings) owns mode switching (topbar `.studio-toggle` hides) and `.app` needs its padding-bottom clearance.
 31. **Loudness** (`settings.audioLoudness`, LUFS, 0 = off): two passes. `loudnessProbeArgs` measures
@@ -301,20 +310,18 @@ and i18n key or `{placeholder}` gaps. Rules, triggers, and rationale: `docs/clau
     `task_<id>_d`) exist in all three languages. New user-facing job → one entry + six strings.
 35. **Deleting a project = `deletedAt`** (the record and its assets stay in IndexedDB). `listProjects()`
     returns trashed records too — every reader must filter with `isTrashed` (Studio init splits them,
-    App counts live ones only). Only three things call `idbDeleteProject`: the trash's "delete for good",
+    App counts live ones only). Only three things call `deleteProject`: the trash's "delete for good",
     "empty the trash" (both behind ConfirmDialog) and the automatic purge at Studio init of records past
-    `TRASH_DAYS`. `removeProject` writes the LATEST in-memory state (`curRef`) with `deletedAt` after
-    clearing the debounced save, so an unsaved rename survives into the trash and the pending save
-    cannot write the project back live. `exportedAt` is stamped by `exportProjectZip` through
-    `savePatch(patch, false)` — `touch: false` leaves `updatedAt` alone, or the backup would read as
-    stale the moment it is made. The import must restore everything the export wrote (`...meta.imageDoc`).
-36. **One rule for the project a file starts**: `projectTypeFor(name, kind, mime)` in lib/projectList (GIF/APNG → gif,
-    text-like docs → text, sheets/slides/Word → null). Every way in uses it: the new-project dialog's "start from a
-    file" (`startFromFiles`), an asset spun off in the workspace (`newFromAsset`) and the converter's "save as project"
-    (App `openAsProject`). A project written straight to IndexedDB (`createProjectWithAsset`) MUST be added to
-    `persistedRef` at once, or deleting it before any edit only hides it — it comes back on the next visit.
-    The launcher's filter is `liveFilter(filter, …)`: never read `filter` directly, a choice that emptied out
-    (last PDF deleted, trash emptied) must fall back to all.
+    `TRASH_DAYS`. `moveToTrash` cancels the project's waiting save and writes the LATEST in-memory state (`curRef`) with
+    `deletedAt`, so an unsaved rename survives into the trash and nothing writes the project back live. `exportedAt` is
+    stamped with `touch: false` — it leaves `updatedAt` alone, or the backup would read as stale the moment it is
+    made. `packProject` stores the whole record: a new field is in the backup without doing anything.
+36. **One table for files and projects** (lib/projectFiles, `ACCEPTS`): what a project does with a file, which project a file starts,
+    which types can hold several files together, and what the file pickers accept all come from it. Every way in uses it, on the home page
+    and in projects; do not add an `if` elsewhere. Downloads offer what `outputsFor` offers the home page. A project written straight
+    to IndexedDB (`storeProject`) MUST be handed to `adopt`, or deleting it before any edit only hides it — it comes back on the next
+    visit. Old record shapes are known to `upgradeProject` only. The launcher's filter is `liveFilter(filter, …)`: never read `filter` directly, a
+    choice that emptied out (last PDF deleted, trash emptied) must fall back to all.
 37. **Decode people's images with `decodeImage`** (lib/decodeImage.ts), never a bare `createImageBitmap`: Chrome and
     Edge refuse SVG there (and .svg is an accepted image), so every SVG conversion failed. The helper falls back to an
     <img>, and sends HEIC/HEIF (lib/heic) to libheif — that is the only place HEIC is handled, so every image feature
@@ -355,6 +362,7 @@ the palette or the mark changes.
 - Structural change to a mapped file → update its `docs/claude/*.md` map in the same commit.
 - A size, a share or a countdown shown to the user gets a picture next to the number (`SizeViz`): the number stays as text, the bar is `role="img"` with the same facts in its label, colours come from tokens, and a bar never claims more than the number (`usedPct`).
 - New thing people can do → add it to `lib/tasks.ts` so the home page and the file cards can offer it (invariant 34).
+- Something new in a project → first see whether the home page can do it already (same editor, `convertFile`); a project must never be able to do less.
 - New input extension or output format → only lib/formats; the home panel (lib/formatMap) lists it by itself. A new output also needs its `fmt_<target>` description string (tests/formatExplorer.test.tsx fails on a raw key).
 - Bug fix → add a regression test in `tests/` next to the closest existing one.
 - Anything that deletes without an undo (IndexedDB records, user files) goes through `ConfirmDialog`; say in the message what goes with it.

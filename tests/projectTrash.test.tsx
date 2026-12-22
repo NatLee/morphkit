@@ -4,25 +4,17 @@ import userEvent from '@testing-library/user-event';
 import { strToU8, zipSync } from 'fflate';
 import { I18nProvider } from '../src/i18n';
 import { Studio } from '../src/components/Studio';
-import { backupState, emptyMixer, TRASH_DAYS, trashDaysLeft, trashExpired, type AssetRec, type ProjectRec } from '../src/lib/studioTypes';
-import * as idb from '../src/lib/idb';
+import { backupState, emptyMixer, TRASH_DAYS, trashDaysLeft, trashExpired, type ProjectRec } from '../src/lib/studioTypes';
+import * as idb from './helpers/memoryDb';
+import { db } from './helpers/memoryDb';
 
 // IndexedDB is not in jsdom: the page talks to this in-memory stand-in instead
-const db = vi.hoisted(() => ({ projects: [] as unknown[], assets: [] as unknown[] }));
-vi.mock('../src/lib/idb', () => ({
-  listProjects: vi.fn(async () => db.projects),
-  listAssets: vi.fn(async (id: string) => (db.assets as AssetRec[]).filter((a) => a.projectId === id)),
-  deleteProject: vi.fn(async () => {}),
-  deleteAsset: vi.fn(async () => {}),
-  putProject: vi.fn(async () => {}),
-  putAsset: vi.fn(async () => {}),
-  createProjectWithAsset: vi.fn(),
-}));
+vi.mock('../src/lib/idb', () => import('./helpers/memoryDb'));
 
 const DAY = 86_400_000;
 const NOW = Date.now();
 const rec = (p: Partial<ProjectRec>): ProjectRec => ({ id: 'p1', name: 'Episode 12', type: 'audio', createdAt: 1, updatedAt: 1000, mixer: emptyMixer(), ...p });
-const lastPut = () => (idb.putProject as ReturnType<typeof vi.fn>).mock.lastCall![0] as ProjectRec;
+const { lastPut } = idb;
 
 beforeEach(() => {
   db.projects = [];
@@ -34,8 +26,9 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.unstubAllGlobals();
 });
-const open = () => render(<I18nProvider><Studio /></I18nProvider>);
+const open = () => render(<I18nProvider><Studio askOcr={async () => false} /></I18nProvider>);
 
 describe('trash rules', () => {
   it('counts the days a deleted project has left', () => {
@@ -109,7 +102,7 @@ describe('backups', () => {
     const card = async (name: string) => (await screen.findByText(name)).closest('.pj-card') as HTMLElement;
     expect((await card('Saved one')).textContent).toContain('Backed up');
     expect((await card('Edited since')).textContent).toContain('Changed since the backup');
-    expect((await card('Never saved')).textContent).toContain('No backup yet');
+    expect((await card('Never saved')).textContent).toContain('No backup');
     // the rail counts them and lists them on a click
     expect(screen.getByRole('button', { name: /^Not backed up/ }).textContent).toContain('2');
   });
@@ -123,10 +116,9 @@ describe('backups', () => {
     open();
     const card = (await screen.findByText('Never saved')).closest('.pj-card') as HTMLElement;
     await user.click(within(card).getByRole('button', { name: 'More for “Never saved”' }));
-    await user.click(screen.getByRole('menuitem', { name: /^Export project/ }));
+    await user.click(screen.getByRole('menuitem', { name: /^Back up as ZIP/ }));
     await waitFor(() => expect(card.textContent).toContain('Backed up'));
-    // written through the project's debounced save (500 ms)
-    await waitFor(() => expect(idb.putProject).toHaveBeenCalled(), { timeout: 2000 });
+    await waitFor(() => expect(idb.putProject).toHaveBeenCalled());
     expect(lastPut()).toMatchObject({ id: 'c', updatedAt: 1000 });
     expect(lastPut().exportedAt).toBeGreaterThanOrEqual(1000);
   });
@@ -135,6 +127,7 @@ describe('backups', () => {
   // the backup the page tells people to make did not bring their work back.
   it('restores everything an exported image project had', async () => {
     const user = userEvent.setup();
+    vi.stubGlobal('createImageBitmap', () => new Promise(() => {})); // jsdom cannot decode: the editor keeps loading
     const layers = [{ id: 'l1', name: 'Title', visible: true, opacity: 1, src: 'data:image/png;base64,AAAA' }];
     const zip = zipSync({
       'project.json': strToU8(JSON.stringify({
@@ -147,12 +140,13 @@ describe('backups', () => {
     open();
     await screen.findByText(/^A project is work you finish/);
     await user.upload(document.querySelector('input[type=file][accept=".zip"]') as HTMLInputElement, new File([zip], 'Poster.morphkit.zip', { type: 'application/zip' }));
-    await screen.findByText('Poster');
+    // one backup: straight into its workspace
+    await screen.findByDisplayValue('Poster');
     const saved = lastPut();
     expect(saved.imageDoc?.layers).toEqual(layers);
     expect(saved.imageDoc?.bg).toBe('#102030');
     // the base asset got a new id, and the project points at it
-    const newAsset = (idb.putAsset as ReturnType<typeof vi.fn>).mock.lastCall![0] as AssetRec;
+    const newAsset = idb.putAsset.mock.lastCall![0];
     expect(newAsset.id).not.toBe('old-asset');
     expect(saved.imageDoc?.baseAssetId).toBe(newAsset.id);
   });

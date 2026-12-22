@@ -6,8 +6,13 @@ import type { Item } from '../types';
 
 interface Props {
   item: Item;
-  onSave: (id: string, file: File) => void;
-  onClose: () => void;
+  /** home page: the edited spreadsheet */
+  onSave?: (id: string, file: File) => void;
+  onClose?: () => void;
+  /** Studio: renders in place and saves by itself */
+  inline?: boolean;
+  /** Studio: called on every change with a function that writes the spreadsheet as it is now */
+  onEdit?: (make: () => Promise<File>) => void;
 }
 
 /**
@@ -23,7 +28,7 @@ const MIN_ROWS = 12;
 
 type Cell = string | number | boolean | null | undefined;
 
-export function SheetEditor({ item, onSave, onClose }: Props) {
+export function SheetEditor({ item, onSave, onClose, inline, onEdit }: Props) {
   const { t } = useI18n();
   const [info, setInfo] = useState<SheetInfo | null>(null);
   const [active, setActive] = useState('');
@@ -180,27 +185,35 @@ export function SheetEditor({ item, onSave, onClose }: Props) {
     setDirty(true);
   };
 
+  const makeFile = async (s: SheetInfo): Promise<File> => {
+    if (isCsv) {
+      const X = await import('xlsx');
+      const csv = X.utils.sheet_to_csv(X.utils.aoa_to_sheet(s.rows[active]), { FS: sep });
+      return new File([csv], item.file.name, { type: item.file.type || 'text/csv' });
+    }
+    const name = item.file.name.replace(/\.(xls|ods)$/i, '.xlsx');
+    return new File([await sheetsToXlsx(s)], name, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  };
+
   const save = async () => {
-    if (!info) return;
+    if (!info || !onSave || busy) return;
     setBusy(true);
     try {
-      const s = flushInto(info);
-      let file: File;
-      if (isCsv) {
-        const X = await import('xlsx');
-        const csv = X.utils.sheet_to_csv(X.utils.aoa_to_sheet(s.rows[active]), { FS: sep });
-        file = new File([csv], item.file.name, { type: item.file.type || 'text/csv' });
-      } else {
-        const name = item.file.name.replace(/\.(xls|ods)$/i, '.xlsx');
-        file = new File([await sheetsToXlsx(s)], name, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-      }
-      onSave(item.id, file);
+      onSave(item.id, await makeFile(flushInto(info)));
     } catch {
       setError(true);
     } finally {
       setBusy(false);
     }
   };
+
+  // in a project every change is saved by itself
+  useEffect(() => {
+    if (!onEdit || !info || !dirty) return;
+    const s = flushInto(info);
+    onEdit(() => makeFile(s));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, info, dirty]);
 
   // keyboard navigation inside the grid
   const focusCell = (r: number, c: number) => {
@@ -221,6 +234,7 @@ export function SheetEditor({ item, onSave, onClose }: Props) {
     else if (e.key === 'Escape') { (e.currentTarget as HTMLInputElement).blur(); }
   };
   useEffect(() => {
+    if (!onClose) return;
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !(e.target instanceof HTMLInputElement)) onClose(); };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
@@ -232,14 +246,14 @@ export function SheetEditor({ item, onSave, onClose }: Props) {
   const filledRows = rows.filter((r) => r.some((v) => v != null && v !== '')).length;
 
   const body = (
-    <div className="editor-overlay" onClick={busy ? undefined : onClose}>
-      <div className="editor editor-wide sheet-editor" role="dialog" aria-label={t('edit')} onClick={(e) => e.stopPropagation()}>
-        <div className="ed-head">
+    <div className={inline ? 'ie-inline-wrap' : 'editor-overlay'} onClick={inline || busy ? undefined : onClose}>
+      <div className={`editor editor-wide sheet-editor${inline ? ' ie-inline' : ''}`} role={inline ? undefined : 'dialog'} aria-label={t('edit')} onClick={(e) => e.stopPropagation()}>
+        {!inline && <div className="ed-head">
           <span className="ed-title" title={item.file.name}>{item.file.name}</span>
           <button className="theme-toggle" onClick={onClose} aria-label={t('close')}>
             <svg viewBox="0 0 24 24" width="16" height="16"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
           </button>
-        </div>
+        </div>}
 
         <div className="ed-toolbar sheet-tools">
           <button className="btn btn-ghost btn-sm" disabled={!histRef.current.length} onClick={undo} title={t('undo')}>↶ {t('undo')}</button>
@@ -322,16 +336,18 @@ export function SheetEditor({ item, onSave, onClose }: Props) {
         <div className="ed-foot">
           <span className="ed-hint">
             {info ? t('shStats', { rows: String(filledRows), cols: String(Math.max(0, cols - 1)), sheets: String(info.names.length) }) : ''}
-            {dirty ? ` · ${t('docUnsaved')}` : ''}
+            {dirty && !inline ? ` · ${t('docUnsaved')}` : ''}
             <span className="kbd-hints"> · <kbd>Enter</kbd>/<kbd>Tab</kbd> {t('shNavHint')} · <kbd>Ctrl</kbd>+<kbd>Z</kbd> {t('undo')}</span>
           </span>
-          <div className="ed-foot-main">
-            <button className="btn btn-ghost" onClick={onClose} disabled={busy}>{t('cancel')}</button>
-            <button className="btn btn-accent" onClick={() => void save()} disabled={busy || !info}>{busy ? t('processing') : t('save')}</button>
-          </div>
+          {!inline && (
+            <div className="ed-foot-main">
+              <button className="btn btn-ghost" onClick={onClose} disabled={busy}>{t('cancel')}</button>
+              <button className="btn btn-accent" onClick={() => void save()} disabled={busy || !info}>{busy ? t('processing') : t('save')}</button>
+            </div>
+          )}
         </div>
       </div>
     </div>
   );
-  return createPortal(body, document.body);
+  return inline ? body : createPortal(body, document.body);
 }

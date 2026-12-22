@@ -3,6 +3,7 @@ import { useI18n } from '../i18n';
 import { listProjects } from '../lib/idb';
 import { TYPE_META, typeOf } from '../lib/projectList';
 import { isTrashed, type ProjectRec } from '../lib/studioTypes';
+import { TypeGlyph } from './TypeGlyph';
 
 /** How many projects the home page offers to pick up again. */
 export const RECENT_PROJECTS = 3;
@@ -32,9 +33,7 @@ export function RecentProjects({ onOpen, onAll }: { onOpen: (id: string) => void
           const ty = typeOf(p);
           return (
             <button key={p.id} type="button" className="recent-pj" style={{ '--c': TYPE_META[ty].color } as CSSProperties} onClick={() => onOpen(p.id)}>
-              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-                <path d={TYPE_META[ty].glyph} fill={ty === 'gif' ? 'none' : 'currentColor'} stroke={ty === 'gif' ? 'currentColor' : 'none'} strokeWidth="1.8" />
-              </svg>
+              <TypeGlyph type={ty} size={18} />
               <span>
                 <b>{p.name}</b>
                 <small>{t(TYPE_META[ty].labelKey)} · {new Date(p.updatedAt).toLocaleDateString()}</small>

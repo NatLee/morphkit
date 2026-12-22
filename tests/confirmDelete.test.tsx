@@ -5,19 +5,11 @@ import { I18nProvider } from '../src/i18n';
 import { Studio } from '../src/components/Studio';
 import { ConfirmDialog } from '../src/components/ConfirmDialog';
 import { emptyMixer, type AssetRec, type ProjectRec } from '../src/lib/studioTypes';
-import * as idb from '../src/lib/idb';
+import * as idb from './helpers/memoryDb';
+import { db } from './helpers/memoryDb';
 
 // IndexedDB is not in jsdom: Studio talks to this in-memory stand-in instead
-const db = vi.hoisted(() => ({ projects: [] as unknown[], assets: [] as unknown[] }));
-vi.mock('../src/lib/idb', () => ({
-  listProjects: vi.fn(async () => db.projects),
-  listAssets: vi.fn(async (id: string) => (db.assets as AssetRec[]).filter((a) => a.projectId === id)),
-  deleteProject: vi.fn(async () => {}),
-  deleteAsset: vi.fn(async () => {}),
-  putProject: vi.fn(async () => {}),
-  putAsset: vi.fn(async () => {}),
-  createProjectWithAsset: vi.fn(),
-}));
+vi.mock('../src/lib/idb', () => import('./helpers/memoryDb'));
 
 const project: ProjectRec = {
   id: 'p1', name: 'Podcast cut', type: 'text', createdAt: 1, updatedAt: 1,
@@ -45,7 +37,7 @@ afterEach(() => {
 function openStudio() {
   render(
     <I18nProvider>
-      <Studio />
+      <Studio askOcr={async () => false} />
     </I18nProvider>
   );
 }
@@ -83,7 +75,7 @@ describe('Projects are deleted only after a confirmation', () => {
     // the toast puts it straight back
     await user.click(within(screen.getByRole('status')).getByRole('button', { name: 'Restore' }));
     expect(await screen.findByText('Podcast cut')).toBeTruthy();
-    expect((idb.putProject as ReturnType<typeof vi.fn>).mock.lastCall![0]).not.toHaveProperty('deletedAt');
+    expect(idb.lastPut()).not.toHaveProperty('deletedAt');
   });
 
   it('asks before deleting the open project, then returns to the launcher', async () => {
@@ -92,8 +84,9 @@ describe('Projects are deleted only after a confirmation', () => {
     await user.click(await screen.findByText('Podcast cut'));
     // renaming queues a debounced save (500 ms) that is still pending at the delete
     await user.type(await screen.findByDisplayValue('Podcast cut'), '!');
-    await user.click(screen.getByRole('button', { name: 'Delete project' }));
-    expect(screen.getByRole('alertdialog').textContent).toContain('“Podcast cut!”');
+    await user.click(screen.getByRole('button', { name: 'More for “Podcast cut!”' }));
+    await user.click(screen.getByRole('menuitem', { name: /^Delete project/ }));
+    expect((await screen.findByRole('alertdialog')).textContent).toContain('“Podcast cut!”');
     expect(idb.putProject).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole('button', { name: 'Move to trash' }));
@@ -106,22 +99,22 @@ describe('Projects are deleted only after a confirmation', () => {
     expect(idb.deleteProject).not.toHaveBeenCalled();
   });
 
-  // Regression: a project spun off from an asset ("New project from this asset") was saved to
+  // Regression: a project spun off from an asset ("New project from this file") was saved to
   // IndexedDB but not marked as saved, so deleting it before any edit only hid it from the list —
   // it came back on the next visit instead of going to the trash.
   it('moves a project made from an asset to the trash when it is deleted right away', async () => {
     const user = userEvent.setup();
     db.assets = [{ ...asset, name: 'cover.md', kind: 'doc', blob: new Blob(['# Cover'], { type: 'text/markdown' }) }];
-    const spun: ProjectRec = { id: 'p2', name: 'cover', type: 'text', createdAt: 2, updatedAt: 2, mixer: emptyMixer(), textAssetId: 'a9' };
-    (idb.createProjectWithAsset as ReturnType<typeof vi.fn>).mockResolvedValue(spun);
     openStudio();
     await user.click(await screen.findByText('Podcast cut'));
-    await screen.findAllByText('cover.md');
-    await user.click(screen.getByRole('button', { name: 'New project from this asset' }));
+    await user.click(await screen.findByRole('button', { name: 'More for “cover.md”' }));
+    await user.click(screen.getByRole('menuitem', { name: /^New project from this file/ }));
     await screen.findByDisplayValue('cover');
-    await user.click(screen.getByRole('button', { name: 'Delete project' }));
+    const spun = (await idb.listProjects()).find((p) => p.name === 'cover')!;
+    await user.click(screen.getByRole('button', { name: 'More for “cover”' }));
+    await user.click(screen.getByRole('menuitem', { name: /^Delete project/ }));
     await user.click(screen.getByRole('button', { name: 'Move to trash' }));
-    await waitFor(() => expect(idb.putProject).toHaveBeenCalledWith(expect.objectContaining({ id: 'p2', deletedAt: expect.any(Number) })));
+    await waitFor(() => expect(idb.putProject).toHaveBeenCalledWith(expect.objectContaining({ id: spun.id, deletedAt: expect.any(Number) })));
   });
 
   it('asks before removing a file from a project', async () => {
@@ -129,7 +122,8 @@ describe('Projects are deleted only after a confirmation', () => {
     openStudio();
     await user.click(await screen.findByText('Podcast cut'));
     await screen.findByText('intro.wav');
-    await user.click(screen.getByRole('button', { name: 'Remove' }));
+    await user.click(screen.getByRole('button', { name: 'More for “intro.wav”' }));
+    await user.click(screen.getByRole('menuitem', { name: /^Remove from the project/ }));
     expect(screen.getByRole('alertdialog', { name: 'Remove this file?' }).textContent).toContain('“intro.wav” (2.0 KB)');
     expect(idb.deleteAsset).not.toHaveBeenCalled();
 

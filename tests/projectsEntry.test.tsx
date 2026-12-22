@@ -1,22 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { I18nProvider } from '../src/i18n';
 import { Studio } from '../src/components/Studio';
 import { emptyMixer, type AssetRec, type ProjectRec } from '../src/lib/studioTypes';
-import * as idb from '../src/lib/idb';
+import { db } from './helpers/memoryDb';
 
 // IndexedDB is not in jsdom: the page talks to this in-memory stand-in instead
-const db = vi.hoisted(() => ({ projects: [] as unknown[], assets: [] as unknown[] }));
-vi.mock('../src/lib/idb', () => ({
-  listProjects: vi.fn(async () => db.projects),
-  listAssets: vi.fn(async (id: string) => (db.assets as AssetRec[]).filter((a) => a.projectId === id)),
-  deleteProject: vi.fn(async () => {}),
-  deleteAsset: vi.fn(async () => {}),
-  putProject: vi.fn(async () => {}),
-  putAsset: vi.fn(async () => {}),
-  createProjectWithAsset: vi.fn(),
-}));
+vi.mock('../src/lib/idb', () => import('./helpers/memoryDb'));
 
 const project: ProjectRec = {
   id: 'p1', name: 'Episode 12', type: 'audio', createdAt: 1, updatedAt: 1, mixer: emptyMixer(),
@@ -42,22 +33,28 @@ afterEach(() => {
 const open = (onProjectCount?: (n: number) => void) =>
   render(
     <I18nProvider>
-      <Studio onProjectCount={onProjectCount} />
+      <Studio askOcr={async () => false} onProjectCount={onProjectCount} />
     </I18nProvider>
   );
+
+/** The hidden picker behind "Start from files". */
+const startInput = async () => {
+  await screen.findByText(/^Start from files/);
+  return document.querySelector('.st-launcher input[type=file]') as HTMLInputElement;
+};
 
 const rail = () => screen.getByRole('navigation', { name: 'Show projects' });
 
 describe('Projects page', () => {
   // The old page opened on an empty "New project" card: nothing said what a project is,
   // where it is kept, or how it differs from converting a file.
-  it('explains what a project is on the first visit and offers six things to make', async () => {
+  it('explains what a project is on the first visit and offers seven things to make', async () => {
     open();
     expect(await screen.findByText(/^A project is work you finish over several sittings/)).toBeTruthy();
-    expect(screen.getByText(/kept in this browser/)).toBeTruthy();
-    const uses = ['Cut a podcast episode', 'Make a poster, mark up a screenshot', 'Make a GIF sticker', 'Put new music on a video', 'Tidy and merge PDFs', 'Write notes or a document'];
+    expect(screen.getByText(/saved by itself in this browser/)).toBeTruthy();
+    const uses = ['Cut a podcast episode', 'Make a poster, mark up a screenshot', 'Make a GIF sticker', 'Put new music on a video', 'Tidy and merge PDFs', 'Write notes or a document', 'Tidy up a table'];
     for (const u of uses) expect(screen.getByRole('button', { name: new RegExp(u) })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /^Start from a file/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Start from files/ })).toBeTruthy();
     // nothing to sort yet, and no button: the ways to start are on the page
     expect(screen.queryByRole('button', { name: 'New project' })).toBeNull();
     expect(screen.queryByRole('combobox', { name: 'Sort by' })).toBeNull();
@@ -100,7 +97,7 @@ describe('Projects page', () => {
     const button = screen.getByRole('button', { name: 'New project' });
     const firstCard = document.querySelector('.pj-card') as HTMLElement;
     expect(button.compareDocumentPosition(firstCard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // the six uses are not in the page any more: they open from the button
+    // the uses are not in the page any more: they open from the button
     expect(screen.queryByRole('button', { name: /Tidy and merge PDFs/ })).toBeNull();
     await user.click(button);
     const dialog = screen.getByRole('dialog', { name: 'Start a new project: what do you want to make?' });
@@ -139,12 +136,12 @@ describe('Projects page', () => {
 
   it('starts a project from a file, picking the type from the file', async () => {
     const user = userEvent.setup();
-    const made: ProjectRec = { id: 'n1', name: 'notes', type: 'text', createdAt: 2, updatedAt: 2, mixer: emptyMixer(), textAssetId: 'x' };
-    (idb.createProjectWithAsset as ReturnType<typeof vi.fn>).mockResolvedValue(made);
     open();
-    const input = (await screen.findByText(/^Start from a file/)).closest('.np')!.querySelector('input[type=file]') as HTMLInputElement;
+    const input = await startInput();
     await user.upload(input, new File(['# Hi'], 'notes.md', { type: 'text/markdown' }));
-    await waitFor(() => expect(idb.createProjectWithAsset).toHaveBeenCalledWith('notes.md', 'doc', expect.any(File), 'text'));
+    await waitFor(() => expect(db.projects).toHaveLength(1));
+    expect(db.projects[0]).toMatchObject({ name: 'notes', type: 'text' });
+    expect(db.assets.map((a) => [a.name, a.kind])).toEqual([['notes.md', 'doc']]);
     // one file: straight into its workspace
     await waitFor(() => expect(document.querySelector('.st-bar .type-badge')?.textContent).toBe('Text project'));
   });
@@ -152,10 +149,10 @@ describe('Projects page', () => {
   it('says which files cannot start a project instead of dropping them silently', async () => {
     const user = userEvent.setup();
     open();
-    const input = (await screen.findByText(/^Start from a file/)).closest('.np')!.querySelector('input[type=file]') as HTMLInputElement;
-    await user.upload(input, new File(['a,b'], 'budget.xlsx'));
-    expect(idb.createProjectWithAsset).not.toHaveBeenCalled();
-    expect(screen.getByRole('status').textContent).toContain('budget.xlsx');
+    const input = await startInput();
+    fireEvent.change(input, { target: { files: [new File(['?'], 'mystery.bin')] } }); // a drop is not filtered by `accept`
+    expect(db.projects).toHaveLength(0);
+    expect(screen.getByRole('status').textContent).toContain('mystery.bin');
   });
 
   it('finds projects by name and says so when nothing matches', async () => {

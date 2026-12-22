@@ -137,13 +137,28 @@ Pure arithmetic for components/SizeViz (tests/sizeViz.test.tsx). `sizeChange(bef
 beyond it is not drawn) · `shares(segments)` (drops empty parts) · `sumBy(items, keys, key, value)` (totals per kind / project type, in
 key order) · `usedPct(used, quota)` → the text before "%" ("<0.1" for tiny real use — never rounded UP to a bigger figure).
 
+## Projects: the pure parts
+
+- **lib/projectFiles.ts** — the ONE table of what a project does with a file (tests/projectFiles.test.ts). `ACCEPTS[type][class]`: `'as-is'`, `'frames'` (the user
+  picks a moment of a video) or `{to}` (converted first). `useIn(type, file)` · `acceptFor(type)` (file picker) · `projectTypeFor(file)` (one file's project) ·
+  `projectTypesFor(files)` (types that take them all, best first) · `projectNameFrom`. Out: `RESULT_KIND`, `projectFormats(type, doc?)` (own format + everything
+  `outputsFor` offers), `downloadFormat` (last pick while it applies), `hasResult` · `assetFile`/`assetLike` · `animFormat`.
+- **lib/projectDoc.ts** — records: `projectFromFiles(files, type, name)` (everything waits in the inbox, with trim/volume from the home page) · `upgradeProject`
+  (the ONLY place that knows old fields: `pdfAssetId`/`gifAssetId` → inbox) · `assetsUsedBy` · `withNewIds` (both walk the whole record, so a new field with an asset id
+  needs nothing) · `withoutAsset` (a new kind of reference DOES need an arm here) · `primaryAsset`.
+- **lib/projectZip.ts** — backups: `packProject` (whole record + `assets/<id>`), `unpackProject` (new ids, `upgradeProject`), `isBackupName`, `BACKUP_EXT`.
+- **lib/saver.ts** — `Saver(delay, onState)`: `schedule(key, write)` (the last one wins), `flush()` → everything on disk?, `cancel(key)`; a failed write is kept for the next try;
+  two writes of one key never overlap.
+- **lib/mixDoc.ts** — `newTrack`, `soundClip` (trim, gain), `withSound` (own track, or the selected empty one), `arrangeInSequence`/`isInSequence`.
+- **lib/projectThumbs.ts** — `projectThumb(p, assets)` for the list (layers flattened, first lines of a note, PDF cover). **lib/dataUrl.ts** — `toDataUrl` (cached per Blob) / `fromDataUrl`.
+
 ## lib/projectList.ts (52)
 
 What the Projects launcher lists (tests/projectList.test.ts). `ProjectFilter` = 'all' | ProjectType | 'unsaved' | 'trash' ·
 `typeOf(p)` (legacy = audio) · `matchesFilter(p, f)` (live projects only; 'unsaved' = `backupState !== 'fresh'`) ·
 `TYPE_META` / `PROJECT_TYPES` / `KIND_GLYPH` (moved here from Studio: name, use, description, glyph, colour per project type) · `liveFilter(f, projects, trashCount)` (an emptied choice → 'all') · `filterCounts` (rail numbers) · `matchesQuery(p, q)` (every word, case-insensitive) ·
 `ageGroup(updatedAt, now)` (today = since local midnight; then < 7 days, < 30 days, older) · `groupByAge(list, now)` (keeps order, drops empty sections) ·
-`projectTypeFor(name, kind, mime)` (invariant 36: gif/apng → gif, `isTextDoc` docs → text, other docs → null).
+Which project takes which file is not here but in lib/projectFiles.
 `docTypeOf`/`isTextDoc` in lib/formats take any `{ name }` (an AssetRec works), not only a File.
 
 ## lib/useMediaQuery.ts (15)
@@ -190,9 +205,7 @@ audioLoudness 0 · ocrLang 'auto' (type `OcrLangSetting` from lib/ocr).
 
 DB `'morphkit-studio'` v1: store `projects` (keyPath id) + `assets` (keyPath id, index `projectId`).
 Exports: putProject/listProjects/deleteProject/putAsset/listAssets/deleteAsset ·
-`createProjectWithAsset(name, kind, blob, type)` → ProjectRec (persists asset + typed project,
-wiring baseAssetId/gifAssetId/videoAssetId/pdfAssetId/textAssetId per type; shared by Studio.newFromAsset and App's
-"open as project"). Each helper opens a fresh one-shot transaction → `deleteProject` is NOT atomic
+`storeProject({project, assets})` (files first, then the record; for `projectFromFiles` and restored backups). Each helper opens a fresh one-shot transaction → `deleteProject` is NOT atomic
 (sequential asset deletes). Version bump requires guarding the unconditional createObjectStore
 calls in onupgradeneeded.
 

@@ -6,7 +6,9 @@ import { ImageEditor } from './ImageEditor';
 import { Overlay } from './Overlay';
 import { PdfPasswordModal } from './PdfPasswordModal';
 import { useSplitter } from '../lib/useSplitter';
-import { INLINE_SAVE_EVT } from '../lib/studioTypes';
+import type { EditorHandleRef, InboxItem, PdfDoc, PdfDocPage, ProjectBinding } from '../lib/studioTypes';
+import { assetFile } from '../lib/projectFiles';
+import { fromDataUrl, toDataUrl } from '../lib/dataUrl';
 import { ColorPicker } from './ColorPicker';
 import {
   A4,
@@ -55,6 +57,8 @@ import { decodeImage } from '../lib/decodeImage';
  * OVERLAY (transparent PNG kept in page user space — the original vectors/text are never
  * rasterized), sticky notes (real /Text annotations, user-space anchored) and a watermark flag.
  * Nothing is baked until Save, when `buildPdf` assembles the specs with pdf-lib.
+ * In a project (`project` prop) the page list IS the document: every change is handed back as a
+ * `PdfDoc` and the source files stay as they are. On the home page the editor works on one file.
  * Encrypted sources: pdf.js opens them with the password for display; export decrypts with
  * qpdf-wasm (`getPlainBytes`) and falls back to rasterized pages when that fails.
  */
@@ -63,7 +67,8 @@ type Rot = 0 | 90 | 180 | 270;
 
 type PageSrc =
   | { kind: 'pdf'; doc: string; index: number }
-  | { kind: 'image'; blob: Blob }
+  /** `asset`: the project file it came from; without one the picture was made in the editor */
+  | { kind: 'image'; blob: Blob; asset?: string }
   | { kind: 'blank' };
 
 interface PPage {
@@ -94,16 +99,19 @@ interface SrcDoc {
 }
 
 interface Props {
-  item: Item;
-  onSave: (id: string, file: File) => void;
+  /** home page: the file being edited */
+  item?: Item;
+  /** Studio: the project being edited (no window chrome; every change is saved through the binding) */
+  project?: ProjectBinding<PdfDoc>;
+  /** base name of the exported file */
+  name: string;
+  /** the exported PDF (or ZIP of single pages) */
+  onSave: (file: File) => void;
   onClose?: () => void;
-  /** Studio workspace mode: no chrome, save = write back to the asset */
-  inline?: boolean;
-  /** files pushed in by the Studio asset panel */
-  importFiles?: File[] | null;
-  onImportDone?: () => void;
   /** open the export dialog with these options on as soon as the pages are loaded (lib/tasks) */
   exportPreset?: PdfExportPreset | null;
+  /** Studio: lets the workspace's download button ask for the PDF */
+  handle?: EditorHandleRef;
 }
 
 interface ExportOpts {
@@ -130,11 +138,33 @@ const EDIT_MAX = 2200;
 const PREVIEW_MAX = 1600;
 const HIST_CAP = 40;
 
+const DEFAULT_XO: ExportOpts = {
+  scope: 'all', split: false, title: '', author: '', encrypt: false, userPw: '', ownerPw: '',
+  numbers: false, pn: DEFAULT_PAGE_NUMBERS, squeeze: 'off',
+};
+
 const DEFAULT_WM: Watermark = { text: 'CONFIDENTIAL', image: null, opacity: 0.18, angle: 30, scale: 0.6, color: '#ff3366', mode: 'center' };
 
 let pageUid = 0;
 let docUid = 0;
 const nid = () => `n${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+/** The page as it exports is the same — a new thumbnail alone is not a change worth saving. */
+function samePage(a: PPage, b: PPage): boolean {
+  return a === b || (Object.keys({ ...a, ...b }) as (keyof PPage)[]).every((k) => k === 'thumb' || a[k] === b[k]);
+}
+const samePages = (a: readonly PPage[], b: readonly PPage[]) => a.length === b.length && a.every((p, i) => samePage(p, b[i]));
+
+async function toDocPage(p: PPage): Promise<PdfDocPage> {
+  const { id: _id, thumb: _thumb, src, overlay, ...rest } = p;
+  return {
+    ...rest,
+    src: src.kind === 'pdf' ? { kind: 'pdf', asset: src.doc, index: src.index }
+      : src.kind === 'blank' ? src
+      : src.asset ? { kind: 'image', asset: src.asset } : { kind: 'image', data: await toDataUrl(src.blob) },
+    ...(overlay ? { overlay: await toDataUrl(overlay) } : {}),
+  };
+}
 
 /** display-space fractions of a note under the page's current rotation + flips */
 function noteDisplay(p: PPage, n: PdfNote): [number, number] {
@@ -145,8 +175,11 @@ function noteFromDisplay(p: PPage, nx: number, ny: number): [number, number] {
   return displayToUser(p.flipH ? 1 - nx : nx, p.flipV ? 1 - ny : ny, p.intrinsic + p.rotate);
 }
 
-export function PdfEditor({ item, onSave, onClose, inline, importFiles, onImportDone, exportPreset }: Props) {
+export function PdfEditor({ item, project, name, onSave, onClose, exportPreset, handle }: Props) {
   const { t } = useI18n();
+  const inline = !!project;
+  const projectRef = useRef(project);
+  projectRef.current = project;
   const docsRef = useRef<Map<string, SrcDoc>>(new Map());
   const [pages, setPages] = useState<PPage[]>([]);
   const pagesRef = useRef<PPage[]>([]);
@@ -174,13 +207,12 @@ export function PdfEditor({ item, onSave, onClose, inline, importFiles, onImport
   const [activeNote, setActiveNote] = useState<string | null>(null);
   // watermark
   const [wm, setWm] = useState<Watermark>(DEFAULT_WM);
+  /** project files that need a password before the pages can be shown */
+  const [locked, setLocked] = useState<string[]>([]);
   const [wmOpen, setWmOpen] = useState(false);
   // export
   const [exportOpen, setExportOpen] = useState(false);
-  const [xo, setXo] = useState<ExportOpts>({
-    scope: 'all', split: false, title: '', author: '', encrypt: false, userPw: '', ownerPw: '',
-    numbers: false, pn: DEFAULT_PAGE_NUMBERS, squeeze: 'off',
-  });
+  const [xo, setXo] = useState<ExportOpts>(DEFAULT_XO);
   const setPn = (patch: Partial<PageNumbers>) => setXo((x) => ({ ...x, pn: { ...x.pn, ...patch } }));
   // a task ("add page numbers", "compress") lands on the export dialog with its option switched on
   const presetDone = useRef(false);
@@ -198,6 +230,7 @@ export function PdfEditor({ item, onSave, onClose, inline, importFiles, onImport
   const [histVer, setHistVer] = useState(0);
 
   const flash = (msg: string) => {
+    if (projectRef.current) { projectRef.current.say(msg); return; }
     setNote(msg);
     window.setTimeout(() => setNote(''), 4000);
   };
@@ -250,69 +283,191 @@ export function PdfEditor({ item, onSave, onClose, inline, importFiles, onImport
     }
   };
 
-  // ---- load a PDF file into the doc store, return its page list ----
-  const loadPdfPages = useCallback(async (file: File, password?: string): Promise<PPage[] | null> => {
+  // ---- load a PDF file into the doc store ----
+  /** Open a PDF under `key` (once); false when it needs a password nobody gave. */
+  const openSource = useCallback(async (key: string, file: File, password?: string): Promise<boolean> => {
+    if (docsRef.current.has(key)) return true;
     const bytes = await file.arrayBuffer();
-    let opened: { proxy: PDFDocumentProxy; password?: string; encrypted: boolean } | null;
-    if (password != null) {
-      opened = { proxy: await openPdf(bytes, password), password, encrypted: true };
-    } else {
-      opened = await openWithPrompt(file, bytes);
-    }
-    if (!opened) return null;
-    const key = `d${++docUid}`;
-    docsRef.current.set(key, { file, proxy: opened.proxy, password: opened.password, encrypted: opened.encrypted });
+    const opened = password != null
+      ? { proxy: await openPdf(bytes, password), password, encrypted: true }
+      : await openWithPrompt(file, bytes);
+    if (!opened) return false;
+    docsRef.current.set(key, { file, ...opened });
+    return true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /** Every page of an opened PDF, as it is in the file. */
+  const pagesOf = async (key: string): Promise<PPage[]> => {
+    const { proxy } = docsRef.current.get(key)!;
     const out: PPage[] = [];
-    for (let i = 0; i < opened.proxy.numPages; i++) {
-      const info = await pageInfo(opened.proxy, i);
+    for (let i = 0; i < proxy.numPages; i++) {
+      const info = await pageInfo(proxy, i);
       let notes: PdfNote[] = [];
-      try { notes = await readNotes(opened.proxy, i); } catch { /* no annots */ }
+      try { notes = await readNotes(proxy, i); } catch { /* no annots */ }
       out.push({
         id: ++pageUid, src: { kind: 'pdf', doc: key, index: i }, intrinsic: ((info.rotate % 360 + 360) % 360) as Rot,
         rotate: 0, flipH: false, flipV: false, w: info.width, h: info.height, notes, watermark: false,
       });
     }
     return out;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  };
+  /** `key` is the project's asset id; a file added on the home page gets its own. */
+  const loadPdfPages = async (file: File, key = `d${++docUid}`, password?: string): Promise<PPage[] | null> =>
+    (await openSource(key, file, password)) ? pagesOf(key) : null;
 
-  const imagePages = useCallback(async (file: File): Promise<PPage[]> => {
+  const imagePages = useCallback(async (file: File, asset?: string): Promise<PPage[]> => {
     const bmp = await decodeImage(file);
     const [w, h] = imagePageSize(bmp.width, bmp.height);
     bmp.close();
-    return [{ id: ++pageUid, src: { kind: 'image', blob: file }, intrinsic: 0, rotate: 0, flipH: false, flipV: false, w, h, notes: [], watermark: false }];
+    return [{ id: ++pageUid, src: { kind: 'image', blob: file, asset }, intrinsic: 0, rotate: 0, flipH: false, flipV: false, w, h, notes: [], watermark: false }];
   }, []);
 
-  // initial load
+  /** Show a page list for the first time (nothing to undo, nothing to save yet). */
+  const showPages = (list: PPage[]) => {
+    pagesRef.current = list;
+    setPages(list);
+    if (list.length) setSel(new Set([list[0].id]));
+    setLoaded(true);
+  };
+
+  // initial load on the home page: the pages of one file
   useEffect(() => {
+    if (!item) return;
     let alive = true;
     (async () => {
       try {
-        const p = await loadPdfPages(item.file, item.pdfPassword);
+        const p = await loadPdfPages(item.file, undefined, item.pdfPassword);
         if (!alive) return;
         if (!p) { onClose?.(); return; }
-        pagesRef.current = p;
-        setPages(p);
-        setLoaded(true);
-        if (p.length) setSel(new Set([p[0].id]));
+        showPages(p);
       } catch {
         if (alive) setError('pdfLoadError');
       }
     })();
-    return () => {
-      alive = false;
-      for (const d of docsRef.current.values()) void closePdf(d.proxy);
-      docsRef.current.clear();
-    };
+    return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [item.file, loadPdfPages]);
+  }, [item?.file]);
 
-  // Studio pushes files in through props
+  /** What was last handed to the project; null until its pages are on screen. */
+  const savedRef = useRef<{ pages: readonly PPage[]; wm: Watermark; xo: ExportOpts } | null>(null);
+
+  /** Initial load in a project: the stored page list, over the project's files. */
+  const loadProject = async (alive: () => boolean) => {
+    const { doc, asset } = projectRef.current!;
+    const list: PPage[] = [];
+    let mark = DEFAULT_WM;
+    let opts = DEFAULT_XO;
+    if (doc) {
+      const need: string[] = [];
+      for (const id of new Set(doc.pages.flatMap((p) => (p.src.kind === 'pdf' ? [p.src.asset] : [])))) {
+        const a = asset(id);
+        if (!a) continue;
+        if (!(await openSource(id, assetFile(a)))) need.push(a.name);
+        if (!alive()) return;
+      }
+      if (need.length) { setLocked(need); return; } // nothing is shown or saved until it is open
+      for (const { src, overlay, ...rest } of doc.pages) {
+        const from: PageSrc | null = src.kind === 'blank' ? src
+          : src.kind === 'pdf' ? (docsRef.current.has(src.asset) ? { kind: 'pdf', doc: src.asset, index: src.index } : null)
+          : 'data' in src ? { kind: 'image', blob: await fromDataUrl(src.data) }
+          : asset(src.asset) ? { kind: 'image', blob: asset(src.asset)!.blob, asset: src.asset } : null;
+        if (!from) continue; // its file is gone
+        list.push({ ...rest, id: ++pageUid, src: from, intrinsic: rest.intrinsic as Rot, rotate: rest.rotate as Rot, overlay: overlay ? await fromDataUrl(overlay) : undefined });
+      }
+      mark = { ...doc.wm, image: doc.wm.image ? await fromDataUrl(doc.wm.image) : null };
+      opts = { ...DEFAULT_XO, ...doc.xo };
+    }
+    if (!alive()) return;
+    setLocked([]);
+    setWm(mark);
+    setXo(opts);
+    savedRef.current = { pages: list, wm: mark, xo: opts };
+    showPages(list);
+  };
   useEffect(() => {
-    if (!importFiles?.length || !loaded) return;
-    void onFiles(importFiles).then(() => onImportDone?.());
+    if (!inline) return;
+    let alive = true;
+    loadProject(() => alive).catch(() => { if (alive) setError('pdfLoadError'); });
+    return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [importFiles, loaded]);
+  }, [inline]);
+
+  // the opened documents live as long as the editor
+  useEffect(() => () => {
+    for (const d of docsRef.current.values()) void closePdf(d.proxy);
+    docsRef.current.clear();
+  }, []);
+
+  // ---- project: files waiting in the inbox become pages ----
+  const placingRef = useRef(false);
+  /** every inbox entry already dealt with, and those the project has not been told about yet */
+  const takenRef = useRef(new WeakSet<InboxItem>());
+  const placedRef = useRef<InboxItem[]>([]);
+  /** where the last file with a fixed position ended: the next one asked for the same spot goes after it */
+  const spotRef = useRef<{ at: number; end: number } | null>(null);
+  useEffect(() => {
+    const queue = (project?.queue ?? []).filter((q) => !takenRef.current.has(q.item));
+    if (!queue.length || !loaded || placingRef.current) return;
+    placingRef.current = true;
+    setBusy(true);
+    void (async () => {
+      const added: PPage[] = [];
+      let list = pagesRef.current;
+      for (const { item: entry, rec } of queue) {
+        takenRef.current.add(entry);
+        const file = assetFile(rec);
+        const { at } = entry;
+        try {
+          const got = isPdfFile(file) ? await loadPdfPages(file, rec.id) : await imagePages(file, rec.id);
+          if (!got) flash(t('pdfNotAdded', { name: file.name }));
+          else {
+            const start = at == null ? list.length : spotRef.current?.at === at ? spotRef.current.end : Math.min(at, list.length);
+            if (at != null) spotRef.current = { at, end: start + got.length };
+            list = [...list.slice(0, start), ...got, ...list.slice(start)];
+            added.push(...got);
+          }
+        } catch { flash(t('fileUnreadable', { name: file.name })); }
+        placedRef.current.push(entry);
+      }
+      placingRef.current = false;
+      setBusy(false);
+      if (!added.length) { void handBack(); return; }
+      const first = !pagesRef.current.length;
+      if (first) { pagesRef.current = list; setPages(list); setHistVer((v) => v + 1); } // an empty document is no state to undo to
+      else commit(list);
+      setSel(new Set(first ? [added[0].id] : added.map((p) => p.id)));
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project?.queue, loaded]);
+
+  /** Give the project the current state, with the files that went into it. */
+  const handBack = () => (handingRef.current = handingRef.current.then(handOver).catch((e: unknown) => console.error('PDF project: a change was not handed over', e)));
+  const handingRef = useRef(Promise.resolve());
+  const handOver = async () => {
+    if (!projectRef.current) return;
+    const now = { pages: pagesRef.current, wm, xo };
+    savedRef.current = now;
+    const placed = placedRef.current.splice(0);
+    const doc: PdfDoc = {
+      pages: await Promise.all(now.pages.map(toDocPage)),
+      wm: { ...now.wm, image: now.wm.image ? await toDataUrl(now.wm.image) : null },
+      xo: { split: now.xo.split, title: now.xo.title, author: now.xo.author, numbers: now.xo.numbers, pn: now.xo.pn, squeeze: now.xo.squeeze },
+      cover: now.pages[0]?.thumb || projectRef.current.doc?.cover,
+    };
+    projectRef.current?.onDoc(doc, placed);
+  };
+  // every change goes back to the project; a new cover picture rides along with a real change only
+  const coverDue = useRef(false);
+  useEffect(() => {
+    const saved = savedRef.current;
+    if (!inline || !loaded || !saved) return;
+    const changed = saved.wm !== wm || saved.xo !== xo || !samePages(saved.pages, pages);
+    if (!changed && !(coverDue.current && pages[0]?.thumb)) return;
+    coverDue.current = !!pages.length && !pages[0].thumb;
+    void handBack();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pages, wm, xo, loaded]);
 
   // ---- rendering (display space: rotation + flips + overlay + watermark) ----
   const wmArtRef = useRef<{ key: string; art: HTMLCanvasElement | ImageBitmap } | null>(null);
@@ -506,8 +661,10 @@ export function PdfEditor({ item, onSave, onClose, inline, importFiles, onImport
     setAddAt(at);
     fileRef.current?.click();
   };
+  /** Files from the editor's own "add" buttons: at the end, or right after the page whose + was pressed. */
   const onFiles = async (files: File[]) => {
     if (!files.length) return;
+    if (project) { project.onAddFiles(files, addAt ?? undefined); setAddAt(null); return; }
     setBusy(true);
     try {
       const added: PPage[] = [];
@@ -515,10 +672,10 @@ export function PdfEditor({ item, onSave, onClose, inline, importFiles, onImport
         try {
           const got = isPdfFile(f) ? await loadPdfPages(f) : await imagePages(f);
           if (got) added.push(...got);
-        } catch { flash(t('pdfLoadError')); }
+        } catch { flash(t('fileUnreadable', { name: f.name })); }
       }
       if (added.length) {
-        const at = addAt ?? insertPos();
+        const at = addAt ?? pagesRef.current.length;
         commit((prev) => [...prev.slice(0, at), ...added, ...prev.slice(at)]);
         setSel(new Set(added.map((p) => p.id)));
       }
@@ -710,16 +867,30 @@ export function PdfEditor({ item, onSave, onClose, inline, importFiles, onImport
     return specs;
   };
 
-  // Studio's top-bar save button (focus mode): open the export dialog, exactly
-  // like the (hidden-in-focus) foot button — same guard
-  const inlineSaveRef = useRef<() => void>(() => {});
-  inlineSaveRef.current = () => { if (!busy && loaded && pages.length) setExportOpen(true); };
+  const buildOpts = (list: PPage[]) => ({
+    title: xo.title || undefined,
+    author: xo.author || undefined,
+    watermark: list.some((p) => p.watermark) ? wm : null,
+    encrypt: xo.encrypt ? { user: xo.userPw, owner: xo.ownerPw } : null,
+    pageNumbers: xo.numbers ? xo.pn : null,
+    squeeze: xo.squeeze === 'off' ? null : SQUEEZE_PRESETS[xo.squeeze],
+  });
+
+  // the workspace's download button: this editor's dialog for a PDF, the whole document for other formats
   useEffect(() => {
-    if (!inline) return;
-    const h = () => inlineSaveRef.current();
-    window.addEventListener(INLINE_SAVE_EVT, h);
-    return () => window.removeEventListener(INLINE_SAVE_EVT, h);
-  }, [inline]);
+    if (!handle) return;
+    handle.current = {
+      settled: () => handingRef.current,
+      openExport: () => { if (!busy && loaded && pages.length) setExportOpen(true); },
+      render: async (onProgress) => {
+        const list = pagesRef.current;
+        if (!list.length) return null;
+        const blob = await buildPdf(await toSpecs(list), { ...buildOpts(list), encrypt: null, onProgress });
+        return new File([blob], `${name}.pdf`, { type: 'application/pdf' });
+      },
+    };
+    return () => { handle.current = null; };
+  });
 
   const save = async () => {
     const list = xo.scope === 'selected' && sel.size ? pages.filter((p) => sel.has(p.id)) : pages;
@@ -729,28 +900,20 @@ export function PdfEditor({ item, onSave, onClose, inline, importFiles, onImport
     setProg(0);
     try {
       const specs = await toSpecs(list);
-      const opts = {
-        title: xo.title || undefined,
-        author: xo.author || undefined,
-        watermark: list.some((p) => p.watermark) ? wm : null,
-        encrypt: xo.encrypt ? { user: xo.userPw, owner: xo.ownerPw } : null,
-        pageNumbers: xo.numbers ? xo.pn : null,
-        squeeze: xo.squeeze === 'off' ? null : SQUEEZE_PRESETS[xo.squeeze],
-      };
-      const base = item.file.name.replace(/\.pdf$/i, '');
-      if (xo.split && !inline) {
+      const opts = buildOpts(list);
+      if (xo.split) {
         const entries: Record<string, Uint8Array> = {};
         for (let i = 0; i < specs.length; i++) {
           // numbered as in the whole document, not "1 of 1" in every file
           const blob = await buildPdf([specs[i]], { ...opts, pageOffset: i, pageCount: specs.length });
-          entries[`${base}_p${String(i + 1).padStart(3, '0')}.pdf`] = new Uint8Array(await blob.arrayBuffer());
+          entries[`${name}_p${String(i + 1).padStart(3, '0')}.pdf`] = new Uint8Array(await blob.arrayBuffer());
           setProg((i + 1) / specs.length);
         }
         const zipped = zipSync(entries, { level: 0 });
-        onSave(item.id, new File([zipped.slice()], `${base}_pages.zip`, { type: 'application/zip' }));
+        onSave(new File([zipped.slice()], `${name}_pages.zip`, { type: 'application/zip' }));
       } else {
         const blob = await buildPdf(specs, { ...opts, onProgress: setProg });
-        onSave(item.id, new File([blob], inline ? item.file.name : `${base}_edited.pdf`, { type: 'application/pdf' }));
+        onSave(new File([blob], `${inline ? name : `${name}_edited`}.pdf`, { type: 'application/pdf' }));
       }
     } catch (e) {
       console.error('[pdf export]', e);
@@ -787,6 +950,7 @@ export function PdfEditor({ item, onSave, onClose, inline, importFiles, onImport
   const Icon = ({ d }: { d: string }) => (
     <svg viewBox="0 0 24 24" width="14" height="14"><path d={d} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
   );
+  const fileName = item?.file.name ?? name;
   const canUndo = histRef.current.length > 0;
   const canRedo = redoRef.current.length > 0;
   const anyEncrypted = [...docsRef.current.values()].some((d) => d.encrypted);
@@ -796,9 +960,9 @@ export function PdfEditor({ item, onSave, onClose, inline, importFiles, onImport
       <div className={`editor editor-wide pdf-editor${inline ? ' ie-inline' : ''}`} role={inline ? undefined : 'dialog'} aria-label={t('edit')} onClick={(e) => e.stopPropagation()}>
         {!inline && (
           <div className="ed-head">
-            <span className="ed-title" title={item.file.name}>
+            <span className="ed-title" title={fileName}>
               {anyEncrypted && <span className="pdf-lock" title={t('pdfUnlocked')}>🔓</span>}
-              {item.file.name}
+              {fileName}
             </span>
             <button className="theme-toggle" onClick={onClose} aria-label={t('close')}>
               <svg viewBox="0 0 24 24" width="16" height="16"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
@@ -898,8 +1062,14 @@ export function PdfEditor({ item, onSave, onClose, inline, importFiles, onImport
           style={{ '--pdf-prev-w': `${prevSplit.size}px` } as CSSProperties}
         >
           <div className="pdf-grid" role="listbox" aria-multiselectable="true">
-            {!loaded && !error && <p className="pdf-status"><span className="spinner" /> {t('pdfLoading')}</p>}
+            {!loaded && !error && !locked.length && <p className="pdf-status"><span className="spinner" /> {t('pdfLoading')}</p>}
             {error && <p className="pdf-status danger">{t(error)}</p>}
+            {locked.length > 0 && (
+              <div className="pdf-status pdf-locked">
+                <p>{t('pdfLockedSource', { names: locked.join(', ') })}</p>
+                <button className="btn btn-accent" onClick={() => { setLocked([]); void loadProject(() => true); }}>🔒 {t('pdfUnlock')}</button>
+              </div>
+            )}
             {loaded && !pages.length && <p className="pdf-status">{t('pdfEmpty')}</p>}
             {pages.map((p, i) => {
               const rotated = p.rotate === 90 || p.rotate === 270;
@@ -1019,10 +1189,15 @@ export function PdfEditor({ item, onSave, onClose, inline, importFiles, onImport
             {!note && <span className="kbd-hints"> · {t('pdfDragHint')}</span>}
           </span>
           <div className="ed-foot-main">
-            {!inline && <button className="btn btn-ghost" onClick={onClose} disabled={busy}>{t('cancel')}</button>}
-            <button className="btn btn-accent" onClick={() => setExportOpen(true)} disabled={busy || !loaded || !pages.length}>
-              {busy ? t('processing') : inline ? t('pdfSaveAsset') : t('pdfSave')}
-            </button>
+            {/* a project saves itself, and its download button is in the workspace bar */}
+            {!inline && (
+              <>
+                <button className="btn btn-ghost" onClick={onClose} disabled={busy}>{t('cancel')}</button>
+                <button className="btn btn-accent" onClick={() => setExportOpen(true)} disabled={busy || !loaded || !pages.length}>
+                  {busy ? t('processing') : t('pdfSave')}
+                </button>
+              </>
+            )}
           </div>
         </div>
 
@@ -1045,9 +1220,7 @@ export function PdfEditor({ item, onSave, onClose, inline, importFiles, onImport
             <button className={xo.scope === 'selected' ? 'active' : ''} disabled={!nSel} onClick={() => setXo({ ...xo, scope: 'selected' })}>{t('pdfScopeSel', { n: String(nSel) })}</button>
           </div>
         </div>
-        {!inline && (
-          <label className="sp-field sp-check"><input type="checkbox" checked={xo.split} onChange={(e) => setXo({ ...xo, split: e.target.checked })} /><span>{t('pdfSplit')}</span></label>
-        )}
+        <label className="sp-field sp-check"><input type="checkbox" checked={xo.split} onChange={(e) => setXo({ ...xo, split: e.target.checked })} /><span>{t('pdfSplit')}</span></label>
         <label className="pdf-x-row"><span className="sp-label">{t('tagTitle')}</span><input className="ed-input" value={xo.title} onChange={(e) => setXo({ ...xo, title: e.target.value })} /></label>
         <label className="pdf-x-row"><span className="sp-label">{t('pdfAuthor')}</span><input className="ed-input" value={xo.author} onChange={(e) => setXo({ ...xo, author: e.target.value })} /></label>
         <label className="sp-field sp-check"><input type="checkbox" checked={xo.encrypt} onChange={(e) => setXo({ ...xo, encrypt: e.target.checked })} /><span>{t('pdfEncrypt')}</span></label>
@@ -1100,7 +1273,7 @@ export function PdfEditor({ item, onSave, onClose, inline, importFiles, onImport
           <span />
           <div className="ed-foot-main">
             <button className="btn btn-ghost" onClick={() => setExportOpen(false)}>{t('cancel')}</button>
-            <button className="btn btn-accent" disabled={xo.encrypt && !xo.userPw && !xo.ownerPw} onClick={() => void save()}>{xo.split && !inline ? t('pdfExportZip') : inline ? t('pdfSaveAsset') : t('pdfSave')}</button>
+            <button className="btn btn-accent" disabled={xo.encrypt && !xo.userPw && !xo.ownerPw} onClick={() => void save()}>{xo.split ? t('pdfExportZip') : inline ? t('downloadAs', { format: 'PDF' }) : t('pdfSave')}</button>
           </div>
         </div>
       </div>

@@ -7,6 +7,7 @@ import { FileCard } from './components/FileCard';
 import { SettingsPanel } from './components/SettingsPanel';
 import { FormatExplorer } from './components/FormatExplorer';
 import { RecentProjects } from './components/RecentProjects';
+import { useStartFromFiles } from './components/StartFromFiles';
 import { StackBar } from './components/SizeViz';
 import { sizeChange, sumBy } from './lib/sizeStats';
 import { MediaEditor } from './components/MediaEditor';
@@ -30,14 +31,16 @@ import { closePdf, mergeToPdf, openPdf, PdfPasswordError } from './lib/pdf';
 import { loadSettings, saveSettings, type Settings } from './lib/settings';
 import { effectiveSettings, withOption, type SettingValue } from './lib/settingFields';
 import { applyTask, taskById, taskFits, taskName, type PdfExportPreset, type Task } from './lib/tasks';
-import { createProjectWithAsset, listProjects } from './lib/idb';
-import { projectTypeFor } from './lib/projectList';
+import { listProjects } from './lib/idb';
+import { isBackupName } from './lib/projectZip';
 import { ConvertError } from './lib/errors';
 import { useBlobUrlOwner } from './lib/useBlobUrlOwner';
 import { isTrashed } from './lib/studioTypes';
 import type { Item, MediaEdit } from './types';
 
 let uid = 0;
+/** How long a message about a project stays. */
+const NOTICE_MS = 6000;
 /** i18n keys of the file-kind names (the kind a task waits for). */
 const KIND_NAME: Record<string, string> = { image: 'kindImage', audio: 'kindAudio', video: 'kindVideo', pdf: 'kindPdf', doc: 'kindDoc', other: 'taskOther' };
 
@@ -171,7 +174,11 @@ export default function App() {
   const patch = (id: string, p: Partial<Item>) =>
     setItems((prev) => prev.map((it) => (it.id === id ? { ...it, ...p } : it)));
 
-  const addFiles = (files: File[]) => {
+  const addFiles = (dropped: File[]) => {
+    // a project backup is not a file to convert: put the project back
+    const backups = dropped.filter((f) => isBackupName(f.name));
+    if (backups.length) void startProject(backups.map((file) => ({ file })));
+    const files = dropped.filter((f) => !backups.includes(f));
     const bad: string[] = [];
     const good: Item[] = [];
     // a task chosen on the home page is applied to every file it fits
@@ -423,20 +430,33 @@ export default function App() {
       it.file.type === 'image/apng'
     );
 
-  /** Send a queued file into Studio as a fresh typed project and jump there. */
-  const openAsProject = async (id: string) => {
-    const it = itemsRef.current.find((i) => i.id === id);
-    if (!it) return;
-    const type = projectTypeFor(it.file.name, it.kind, it.file.type);
-    if (!type) return; // only text-ish docs become projects
-    const p = await createProjectWithAsset(it.file.name, it.kind, it.file, type);
-    openProject(p.id);
+  const [notice, setNotice] = useState('');
+  const noticeTimer = useRef(0);
+  const say = (msg: string) => {
+    setNotice(msg);
+    window.clearTimeout(noticeTimer.current);
+    noticeTimer.current = window.setTimeout(() => setNotice(''), NOTICE_MS);
+  };
+  const { start: startProject, dialog: startDialog } = useStartFromFiles({
+    say,
+    onOpen: (made) => { if (made.length === 1) openProject(made[0].id); else showProjects(); },
+  });
+  /** Listed files become a project (or one each), with the trim and volume set here. */
+  const openAsProject = (list: readonly Item[]) => {
+    // a project trims and sets the volume itself; it cannot turn or speed up a film
+    if (list.some(({ edit: e }) => e && (e.speed || e.rotate || e.mute || e.audioTrack))) say(t('projectEditsLeft'));
+    void startProject(list.map(({ file, edit }) => ({ file, edit })));
   };
 
   /** Jump straight into a stored project's workspace (Studio skips its list). */
   const openProject = (id: string) => {
-    try { localStorage.setItem('morphkit-project', id); } catch { /* ignore */ }
     setStudioEnterId(id);
+    setMode('studio');
+  };
+
+  /** The list of projects: where the nav always lands. */
+  const showProjects = () => {
+    setStudioEnterId(null);
     setMode('studio');
   };
 
@@ -558,10 +578,7 @@ export default function App() {
             className={mode === 'studio' ? 'active' : ''}
             aria-current={mode === 'studio' ? 'page' : undefined}
             title={t('navProjectsTip')}
-            onClick={() => {
-              setMode('studio');
-              setStudioEnterId(null); // the nav always lands on the project list
-            }}
+            onClick={showProjects}
           >
             {t('navProjects')}
             {projectCount > 0 && <span className="mode-nav-n">{projectCount}</span>}
@@ -611,7 +628,7 @@ export default function App() {
 
       {mode === 'studio' ? (
         <main>
-          <Studio enterProjectId={studioEnterId} onProjectCount={setProjectCount} />
+          <Studio enterProjectId={studioEnterId} onProjectCount={setProjectCount} askOcr={askOcr} />
         </main>
       ) : (
       <main>
@@ -633,7 +650,7 @@ export default function App() {
           <DropZone onFiles={addFiles} compact={items.length > 0} onNewNote={() => addNote()} />
           {items.length === 0 && (
             <>
-              <RecentProjects onOpen={openProject} onAll={() => { setMode('studio'); setStudioEnterId(null); }} />
+              <RecentProjects onOpen={openProject} onAll={showProjects} />
               <FormatExplorer chosen={preset} onPick={pickTask} />
             </>
           )}
@@ -702,6 +719,9 @@ export default function App() {
                       {merging ? t('processing') : t('mergePdf')}
                     </button>
                   )}
+                  {items.length > 1 && (
+                    <button className="btn btn-ghost" onClick={() => openAsProject(items)} title={t('projectFromAllTip')}>{t('projectFromAll')}</button>
+                  )}
                   {doneCount > 1 && (
                     <button className="btn btn-ghost" onClick={downloadAll}>
                       {t('downloadAll')}
@@ -726,7 +746,7 @@ export default function App() {
                     onConvert={schedule}
                     onRemove={remove}
                     onEdit={setEditingId}
-                    onToProject={(id) => void openAsProject(id)}
+                    onToProject={(it) => openAsProject([it])}
                     onUnlock={setPwFor}
                     onQr={(text) => setQrOpen(text)}
                   />
@@ -740,11 +760,11 @@ export default function App() {
 
       {editingItem && (
         isGifItem(editingItem) ? (
-          <GifEditor item={editingItem} onSave={saveEditedGif} onClose={closeEditor} />
+          <GifEditor item={editingItem} onSave={(f) => saveEditedGif(editingItem.id, f)} onClose={closeEditor} />
         ) : editingItem.kind === 'image' ? (
           <ImageEditor item={editingItem} onSave={saveEditedImage} onClose={closeEditor} />
         ) : editingItem.kind === 'pdf' ? (
-          <PdfEditor item={editingItem} onSave={saveEditedPdf} onClose={closeEditor} exportPreset={pdfExport} />
+          <PdfEditor item={editingItem} name={editingItem.file.name.replace(/\.[^.]+$/, '')} onSave={(f) => saveEditedPdf(editingItem.id, f)} onClose={closeEditor} exportPreset={pdfExport} />
         ) : editingItem.kind === 'doc' && docTypeOf(editingItem.file) === 'sheet' ? (
           <SheetEditor item={editingItem} onSave={saveEditedDoc} onClose={closeEditor} />
         ) : editingItem.kind === 'doc' ? (
@@ -753,6 +773,9 @@ export default function App() {
           <MediaEditor item={editingItem} onSave={saveMediaEdit} onClose={closeEditor} />
         )
       )}
+
+      {startDialog}
+      {notice && createPortal(<div className="banner info st-note" role="status">{notice}</div>, document.body)}
 
       {qrOpen != null && (
         <QrTool initialDecoded={qrOpen || null} onAddImage={(f) => addFiles([f])} onClose={() => setQrOpen(null)} />
@@ -837,8 +860,7 @@ export default function App() {
         <button
           className={mode === 'studio' && !showSettings && qrOpen == null ? 'active' : ''}
           onClick={() => {
-            setMode('studio');
-            setStudioEnterId(null);
+            showProjects();
             setShowSettings(false);
             setQrOpen(null);
           }}

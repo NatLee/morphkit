@@ -2,13 +2,13 @@
 
 > On-demand map for AI sessions. Read this INSTEAD of re-reading the source files for
 > orientation; grep the names below to jump precisely. Update when structure changes.
-> The Studio-capable editors (Image/Gif/Pdf/Doc) render `inline ? body : createPortal(body, document.body)`;
-> SheetEditor, QrTool and PdfPasswordModal are always portaled modals. All CSS lives in styles.css.
-> Every inline-capable editor (Image/Gif/Pdf/Doc) listens for `INLINE_SAVE_EVT` (lib/studioTypes)
-> while inline — Studio's focus-mode top-bar save button dispatches it; each listener re-applies
-> the same guard as its own (hidden-in-focus) foot save button via an `inlineSaveRef`.
+> The Studio-capable editors (Image/Gif/Pdf/Doc/Sheet) render `inline ? body : createPortal(body, document.body)`;
+> SheetEditor joins them for sheet projects; QrTool and PdfPasswordModal are always portaled modals. All CSS lives in styles.css.
+> In a project an editor has no save button: every change is handed to the workspace (`project.onDoc`, `onLayersChange`, `onEdit`),
+> which saves it, and the result is fetched through `handle` (`EditorHandleRef`: `render(onProgress, format)`, for PDF also
+> `openExport` and `settled`). Contracts in lib/studioTypes.
 
-## ImageEditor.tsx (2039) — raster layer editor
+## ImageEditor.tsx (2044) — raster layer editor
 
 **Model** (invariant 18): immutable `base` (PNG Blob + ImageBitmap in `baseRef`, load-downscaled to
 `MAX_DIM = 4096`) defines W×H. Ordered `Layer[]` (index 0 = bottom; panel renders reversed). A layer IS
@@ -96,12 +96,12 @@ runs while a selection exists (full-res re-render per frame — perf hazard, kee
 `.ie-textinput` positions via `cssScale()` in CSS px and does NOT reposition on zoom while open.
 
 **Contracts**: props `{item, onSave?, onClose?, inline?, initialLayers?, onLayersChange?, bg?,
-onBgChange?, onBaseChange?, importBlob?, onImportDone?}`. Overlay mode: App (item/onSave/onClose).
-Inline: Studio passes key={imgBase.id}, initialLayers from `project.imageDoc.layers`, writes back full
+onBgChange?, onBaseChange?, incoming?, onPlaced?, handle?}`. `incoming` = the next waiting picture ({item, rec}): it becomes a layer, then `onPlaced(item, ok)`. Overlay mode: App (item/onSave/onClose).
+Inline: the workspace passes key={base.id + epoch}, initialLayers from `project.imageDoc.layers`, writes back full
 imageDoc patches with `objects: []` (legacy object model is dead). Exports: `BLEND_MODES, Blend, Layer,
 newLayer, FONT_MAP`. i18n prefixes: `tool_*` + editor keys (see i18n families in libs.md).
 
-## GifEditor.tsx (660) — GIF/APNG frame editor
+## GifEditor.tsx (753) — GIF/APNG frame editor
 
 **Model**: `decodeAnim(item.file)` → `Frame = {bitmap: ImageBitmap, delay, thumb (48px dataURL)}` in
 **mutable `framesRef.current`** (not state) — mutations splice in place then bump `ver`; `bitmapsRef`
@@ -130,12 +130,12 @@ move ←/→ · dup/del/dedupe btns · .gif-delay number+applyAll; wraps ≤640)
 .ed-row.cap-panel: addCaption + .cap-row×caps (.cap-text, .num-sm size, color, .num-sm from/to, ×)) →
 `.ed-foot` (busy hint · cancel !inline · save). Inline mode has NO .ie-layout — the whole editor scrolls.
 
-**Contracts**: props `{item, onSave (REQUIRED), onClose?, inline?, importFrames?, onImportDone?}`.
-App: onSave=saveEditedGif. Studio inline: key={id+blob.size} (remount on blob change — no persisted doc;
-saving rewrites the asset blob via replaceAssetBlob). lib: decodeAnim, writeGifFrame, extOf, GIFEncoder,
-UPNG. Output `${base}_edited.gif|apng`. Nothing persists between sessions (captions discarded on unmount).
+**Contracts**: props `{item?, project?, onSave?, onClose?, handle?}`. Home page: `item` + onSave=saveEditedGif, output
+`${base}_edited.gif|apng`, nothing persists. Project: `ProjectBinding<GifDoc>` — every frame remembers its asset and index, waiting
+files (`queue`) are appended contain-fitted to the canvas, and each change of frames, captions, range, speed, format goes back through
+`onDoc(doc, placed)`. `render(fmt)` encodes for both. lib: decodeAnim, writeGifFrame, extOf, GIFEncoder, UPNG.
 
-## PdfEditor.tsx (1160) — page-list editor (modal AND Studio inline)
+## PdfEditor.tsx (1345) — page-list editor (modal AND Studio inline)
 
 **Model**: `PPage = {id, src: PageSrc, intrinsic, rotate, flipH, flipV, w, h, overlay?, notes, watermark, thumb?}` —
 `src` is a tagged union `{kind:'pdf', doc, index}` (doc = key into `docsRef: Map<string, SrcDoc{file, proxy,
@@ -147,6 +147,11 @@ EXPORTS (`renderDisplay(p, {width|maxDim, decorate})`) and are cleared (`thumb: 
 changes; a lazy effect renders one at a time. Nothing is baked until `save()` → `toSpecs` → `buildPdf`.
 Module counters `pageUid`/`docUid`; `THUMB_W 168`, `EDIT_MAX 2200`, `PREVIEW_MAX 1600`, `HIST_CAP 40`,
 `DEFAULT_WM`.
+
+**In a project** (`project: ProjectBinding<PdfDoc>`): `loadProject` builds the pages from `doc` (sources keyed by ASSET id; overlays and
+watermark pictures are data URLs, lib/dataUrl), an encrypted source without its password shows `locked` + "enter it again" and nothing is saved
+until it opens. The queue effect turns waiting files into pages (at `InboxItem.at` or the end). `handBack` → `handOver` gives the current pages, watermark
+and export options to `onDoc`, one at a time (`handingRef`), with the inbox items they came from (`placedRef`) and a cover for the card.
 
 **History**: `commit(next)` is THE mutation funnel (snapshots `pagesRef` into `histRef`, clears `redoRef`);
 `undo`/`redo`; `histVer` forces re-render. Thumb refreshes and note typing (`patchPage(..., false)`) bypass
@@ -164,15 +169,15 @@ zoomed FIRST) · noteMode · activeNote ·
 wm/wmOpen · exportOpen · xo `ExportOpts {scope, split, title, author, encrypt, userPw, ownerPw, numbers, pn, squeeze}` (`setPn` patches pn) ·
 pwAsk `{file, resolve}` (promise-backed password prompt).
 
-**Functions**: `askPassword`/`openWithPrompt` (retry loop over `PdfPasswordError`) · `loadPdfPages(file,
-password?)` (pageInfo + readNotes per page; null = user cancelled) · `imagePages` · `wmArt` (memo canvas/bitmap)
+**Functions**: `askPassword`/`openWithPrompt` (retry loop over `PdfPasswordError`) · `openSource(key, file, password?)` → `pagesOf(key)`
+(pageInfo + readNotes per page), together `loadPdfPages` (null = user cancelled) · `imagePages` · `wmArt` (memo canvas/bitmap)
 · `renderDisplay` · selection `clickPage togglePage` · ops `rotateSel flipSel deleteSel duplicateSel moveSel
-reverseAll addBlank pickFiles onFiles` · `selectBlank` (renders every page at `BLANK_SCAN_W` as it exports, selects the ones under `BLANK_INK_SHARE`, flashes the count — the user deletes) (also fed by the `importFiles` prop) · notes `addNoteAt setNoteText
+reverseAll addBlank pickFiles onFiles` · `selectBlank` (renders every page at `BLANK_SCAN_W` as it exports, selects the ones under `BLANK_INK_SHARE`, flashes the count — the user deletes) · notes `addNoteAt setNoteText
 deleteNote onPreviewClick` · `applyWm(on, scope)` · `editPage` (render undecorated base + shown-with-overlay
 file → ImageEditor) → `onPageEdited` (same size ⇒ pixel diff → `displayToUserCanvas` → `overlay`; size changed
 ⇒ raster image page + `pdfRasterized` flash) · `onThumbDown` (mouse-only drag reorder) · `toSpecs`
 (`getPlainBytes` per doc; failure ⇒ plan-B raster spec with notes/overlay re-anchored into display space) ·
-`save` (scope/split→ZIP/encrypt; inline saves under the asset's own name). Keys: Del, Ctrl+A/Z/Shift+Z/Y,
+`save` (scope/split→ZIP/encrypt; in a project it downloads, named after the project). Keys: Del, Ctrl+A/Z/Shift+Z/Y,
 ←/→ page nav, Esc (note mode first).
 
 **DOM** (portal to body when modal; `inline` renders in place like GifEditor; nested ImageEditor / export
@@ -191,13 +196,13 @@ Overlay / PdfPasswordModal are SIBLINGS of the overlay inside the portal — nev
     .split-gutter.pdf-gutter (drag width) + aside.pdf-preview[aria-hidden] > .pdf-preview-bar (prev · n/total · next · .pdf-dims) + .pdf-preview-stage[.noting]
         > .pdf-preview-page{aspect-ratio} > img + button.pdf-note-pin×n(.active) + [.pdf-notes > .pdf-note-row
         (.pdf-note-idx + textarea + delete)]
-  .fc-progress-row.pdf-progress (export) · .ed-foot (.ed-hint summary|flash + cancel(!inline) · pdfSave|pdfSaveAsset)
+  .fc-progress-row.pdf-progress (export) · .ed-foot (.ed-hint summary|flash + [!inline] cancel · pdfSave)
   input[file pdf+images] · input[file image] (watermark)
-Overlay .editor.mini-modal.pdf-export: .pdf-x-row scope .ed-seg · split check (!inline) · title/author ·
+Overlay .editor.mini-modal.pdf-export: .pdf-x-row scope .ed-seg · split check · title/author ·
   encrypt check → .pdf-x-pw (user/owner password) · pdfDecryptNote · foot
 ```
 i18n: the pdf* key family (+ mergePdf/mergePdfTip in the App batch bar, kindPdf/mxEditPdf in
-FileCard/FormatExplorer, typePdf/typePdfDesc/pickPdf in Studio).
+FileCard/FormatExplorer, typePdf/typePdfDesc for the project type).
 
 ## PdfPasswordModal.tsx (87)
 
@@ -206,10 +211,10 @@ Props `{fileName, onSubmit(pw) → Promise<boolean>, onCancel}`. Owns pw/show/bu
 Esc cancels. DOM: Overlay > .editor.mini-modal.pw-modal > .mx-label + .pw-file + .pw-row (.pw-input + eye
 toggle) + .pw-err|.ed-hint + .ed-foot.
 
-## DocEditor.tsx (369) — source + preview for documents (modal + Studio inline)
+## DocEditor.tsx (371) — source + preview for documents (modal + Studio inline)
 
-Props `{item, onSave(id, file), onClose?, inline?}` (PdfEditor also takes `exportPreset?: PdfExportPreset` — numbers / squeeze / encrypt switched on and the export dialog opened once the pages are loaded; a `presetDone` ref makes it fire once per mount) — inline renders in place (.ie-inline-wrap, no head,
-save label = pdfSaveAsset, Esc disabled) for Studio TEXT projects.
+Props `{item, onSave?(id, file), onClose?, inline?, onEdit?(make)}` (PdfEditor also takes `exportPreset?: PdfExportPreset` — numbers / squeeze / encrypt switched on and the export dialog opened once the pages are loaded; a `presetDone` ref makes it fire once per mount) — inline renders in place (.ie-inline-wrap, no head, no foot buttons, Esc
+disabled) for text projects: each change calls `onEdit(make)`, and `make()` builds the file when the workspace writes it.
 
 **Markdown toolbar** (`.doc-mdbar`, md mode + source visible): selection helpers `apply/sel/wrapSel/
 linesSel/insertBlock` (focus + selection restored via rAF); heading select (H1–H6/clear re-prefixes lines);
@@ -230,9 +235,9 @@ DOM: `.editor-overlay > .editor.editor-wide.doc-editor.view-* > .ed-head + .ed-t
 hints · .ed-seg view · wrap) + .doc-body (textarea.doc-source | .doc-preview > .doc-prose) + .ed-foot (docStats)`.
 i18n: doc* keys (docSource docSplit docWrap docStats{words,lines,chars} docUnsaved docLoadError docDocxHint docPptxHint docSheetHint).
 
-## SheetEditor.tsx (337) — spreadsheet grid (modal)
+## SheetEditor.tsx (353) — spreadsheet grid (modal + sheet projects)
 
-Routed by App for `docTypeOf(file) === 'sheet'`. Model: `info: SheetInfo` (all sheets) + `rows: Cell[][]`
+Routed by App for `docTypeOf(file) === 'sheet'`; `inline` + `onEdit(make)` in sheet projects, like DocEditor. Model: `info: SheetInfo` (all sheets) + `rows: Cell[][]`
 (ACTIVE sheet, padded to ≥12×4 plus one spare row/col — typing into the spare grows the grid; `trim` strips
 empties on flush). `flushInto` writes the active grid back into `info` on sheet switch/save. Ops:
 `setCell` (coerces numbers/booleans), insert/delete/move row+col, `sortByCol` (row 1 pinned as header),

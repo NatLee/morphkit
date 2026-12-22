@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { useI18n } from '../i18n';
 import { InfoTip } from './InfoTip';
 import {
@@ -7,9 +7,9 @@ import {
   mixDuration,
   peaks,
   playMix,
-  renderMixWav,
   type PlayHandle,
 } from '../lib/audioEngine';
+import { arrangeInSequence, isInSequence, newTrack } from '../lib/mixDoc';
 import { uid, type Clip, type MixerDoc, type Track } from '../lib/studioTypes';
 
 const LANE_H = 72;
@@ -28,6 +28,8 @@ interface Props {
   /** BandLab-style focused track: "+" and recordings land here */
   activeTrackId: string | null;
   onActiveTrack: (id: string) => void;
+  /** shown instead of the timeline while there is no track */
+  empty?: ReactNode;
 }
 
 function fmtClock(sec: number): string {
@@ -63,7 +65,7 @@ function ClipWave({ assetId, offset, duration, zoom, ver }: {
   return <canvas ref={ref} className="clip-wave" />;
 }
 
-export function Mixer({ doc, onChange, onRecorded, bufVer, names, activeTrackId, onActiveTrack }: Props) {
+export function Mixer({ doc, onChange, onRecorded, bufVer, names, activeTrackId, onActiveTrack, empty }: Props) {
   const { t } = useI18n();
   const [zoom, setZoom] = useState(80);
   const [sel, setSel] = useState<string | null>(null);
@@ -71,7 +73,6 @@ export function Mixer({ doc, onChange, onRecorded, bufVer, names, activeTrackId,
   const [playPos, setPlayPos] = useState(0);
   const [recording, setRecording] = useState(false);
   const [recElapsed, setRecElapsed] = useState(0);
-  const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
   const handleRef = useRef<PlayHandle | null>(null);
@@ -128,14 +129,9 @@ export function Mixer({ doc, onChange, onRecorded, bufVer, names, activeTrackId,
     commit((d) => ({ tracks: d.tracks.filter((tr) => tr.id !== id) }));
 
   const addTrack = () => {
-    const id = uid();
-    commit((d) => ({
-      tracks: [...d.tracks, {
-        id, name: t('trackName', { n: String(d.tracks.length + 1) }),
-        gain: 1, muted: false, solo: false, clips: [],
-      }],
-    }));
-    onActiveTrack(id);
+    const track = newTrack(t('trackName', { n: String(docRef.current.tracks.length + 1) }));
+    commit((d) => ({ tracks: [...d.tracks, track] }));
+    onActiveTrack(track.id);
   };
 
   const patchClipById = (clipId: string, p: Partial<Clip>) =>
@@ -257,22 +253,26 @@ export function Mixer({ doc, onChange, onRecorded, bufVer, names, activeTrackId,
     }
   };
 
-  // ---- export ----
-  const exportWav = async () => {
-    if (busy || mixDuration(docRef.current) <= 0) return;
-    setBusy(true);
-    try {
-      const blob = await renderMixWav(docRef.current);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'mix.wav';
-      a.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 10000);
-    } finally {
-      setBusy(false);
-    }
+  // ---- one after another ----
+  /** how it was before "one after another", offered back until the next change */
+  const [arranged, setArranged] = useState<{ before: MixerDoc; after: MixerDoc } | null>(null);
+  const arrange = () => {
+    if (playing) stop();
+    const before = docRef.current;
+    const after = arrangeInSequence(before);
+    commit(() => after);
+    setArranged({ before, after });
+    setPlayPos(0);
+    fit();
   };
+  const undoArrange = () => {
+    if (!arranged) return;
+    if (playing) stop();
+    commit(() => arranged.before);
+    setArranged(null);
+    fit();
+  };
+  const clipCount = doc.tracks.reduce((n, tr) => n + tr.clips.length, 0);
 
   // ---- clip dragging (horizontal = time, vertical = track) ----
   const clipDown = (mode: 'move' | 'l' | 'r', trackIdx: number, c: Clip) =>
@@ -368,6 +368,9 @@ export function Mixer({ doc, onChange, onRecorded, bufVer, names, activeTrackId,
         <button className="btn btn-ghost btn-sm" onClick={addTrack}>{t('addTrack')} +</button>
         <InfoTip text={t('tipFocusTrack')} />
         <button className="btn btn-ghost btn-sm" onClick={splitSelected} disabled={!sel}>{t('split')}</button>
+        {clipCount > 1 && (arranged?.after === doc
+          ? <button className="btn btn-ghost btn-sm" onClick={undoArrange}>{t('mixArrangeUndo')}</button>
+          : <button className="btn btn-ghost btn-sm" onClick={arrange} disabled={isInSequence(doc)} title={t('mixArrangeHint')}>{t('mixArrange')}</button>)}
         <div className="zoom-ctrl">
           <button className="tool-btn" onClick={() => setZoom((z) => Math.max(ZOOM_MIN, z / 1.4))} title="−">
             <svg viewBox="0 0 24 24" width="14" height="14"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" strokeWidth="1.8" /><path d="M15.5 15.5L20 20M8 10.5h5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
@@ -380,17 +383,13 @@ export function Mixer({ doc, onChange, onRecorded, bufVer, names, activeTrackId,
             <svg viewBox="0 0 24 24" width="14" height="14"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
           </button>
         </div>
-        <span className="opt-spacer" />
-        <button className="btn btn-accent btn-sm" onClick={() => void exportWav()} disabled={busy || mixDuration(doc) <= 0}>
-          {busy ? t('processing') : t('exportWav')}
-        </button>
-        <InfoTip text={t('tipExportWav')} />
       </div>
 
       {err && <div className="banner danger">{err}</div>}
 
       {/* timeline */}
-      <div className="tl-scroll" ref={scrollRef}>
+      {doc.tracks.length === 0 && empty}
+      <div className="tl-scroll" ref={scrollRef} hidden={doc.tracks.length === 0 && !!empty}>
         <div className="tl-inner" style={{ width: laneW + HEAD_W }}>
           <div className="tl-row">
             <div className="trk-head tl-corner" />
@@ -454,10 +453,6 @@ export function Mixer({ doc, onChange, onRecorded, bufVer, names, activeTrackId,
                 </div>
               </div>
             ))}
-
-            {doc.tracks.length === 0 && (
-              <p className="mix-empty">{t('emptyMix')}</p>
-            )}
 
             <div className="playhead" style={{ left: HEAD_W + playPos * zoom }} />
           </div>

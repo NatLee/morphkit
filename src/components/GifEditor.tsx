@@ -5,7 +5,8 @@ import UPNG from 'upng-js';
 import { decodeAnim, writeGifFrame } from '../lib/animImage';
 import { extOf } from '../lib/formats';
 import { useSplitter } from '../lib/useSplitter';
-import { INLINE_SAVE_EVT } from '../lib/studioTypes';
+import type { EditorHandleRef, GifCaption, GifDoc, InboxItem, ProjectBinding } from '../lib/studioTypes';
+import { animFormat, assetFile, isAnimated, type AnimFormat } from '../lib/projectFiles';
 import { useI18n } from '../i18n';
 import { DualRange } from './DualRange';
 import type { Item } from '../types';
@@ -16,45 +17,80 @@ import type { Item } from '../types';
 const SPEEDS = [0.5, 0.75, 1, 1.5, 2];
 let capId = 0;
 
+/** Most frames one animation can hold: every frame is a full bitmap in memory. */
+const MAX_FRAMES = 300;
+/** How long a still picture stays when it becomes a frame, in ms. */
+const STILL_DELAY = 500;
+/** A project started from a photo is sized for an animation, not for a print. */
+const STILL_MAX_EDGE = 800;
+const THUMB_H = 48;
+
 interface Frame {
+  /** where it comes from: project asset + frame number in it */
+  asset: string;
+  index: number;
   bitmap: ImageBitmap;
   delay: number;
   thumb: string;
 }
 
-interface Cap {
-  id: number;
-  text: string;
-  size: number;
-  color: string;
-  /** relative position 0..1 — draggable on the preview */
-  x: number;
-  y: number;
-  /** 0-based inclusive frame range */
-  from: number;
-  to: number;
-}
+type Cap = GifCaption;
 
 interface Props {
-  item: Item;
-  onSave: (id: string, file: File) => void;
+  /** home page: the file being edited */
+  item?: Item;
+  /** Studio: the project being edited (no window chrome; every change is saved through the binding) */
+  project?: ProjectBinding<GifDoc>;
+  /** home page: the edited animation */
+  onSave?: (file: File) => void;
   onClose?: () => void;
-  /** workspace mode: no overlay chrome, fills its container */
-  inline?: boolean;
-  /** frames to append to the strip (from GIF / image / video imports) */
-  importFrames?: { img: ImageData; delay: number }[] | null;
-  onImportDone?: () => void;
+  /** Studio: lets the workspace's download button ask for the animation */
+  handle?: EditorHandleRef;
 }
 
-export function GifEditor({ item, onSave, onClose, inline, importFrames, onImportDone }: Props) {
+/** Soft (half see-through) edges, which GIF cannot store. */
+const hasSoftEdges = ({ data }: ImageData): boolean => {
+  for (let i = 3; i < data.length; i += 4) if (data[i] > 0 && data[i] < 255) return true;
+  return false;
+};
+
+/** Draws pictures of any size into the animation's canvas (centred, whole) and makes the strip thumbnails. */
+function framePainter(w: number, h: number) {
+  const full = document.createElement('canvas');
+  full.width = w;
+  full.height = h;
+  const small = document.createElement('canvas');
+  small.width = Math.max(1, Math.round((w / h) * THUMB_H));
+  small.height = THUMB_H;
+  const fctx = full.getContext('2d')!;
+  const sctx = small.getContext('2d')!;
+  return async (img: ImageData): Promise<{ bitmap: ImageBitmap; thumb: string }> => {
+    let bitmap = await createImageBitmap(img);
+    if (img.width !== w || img.height !== h) {
+      const s = Math.min(w / img.width, h / img.height);
+      fctx.clearRect(0, 0, w, h);
+      fctx.drawImage(bitmap, (w - img.width * s) / 2, (h - img.height * s) / 2, img.width * s, img.height * s);
+      bitmap.close();
+      bitmap = await createImageBitmap(full);
+    }
+    sctx.clearRect(0, 0, small.width, THUMB_H);
+    sctx.drawImage(bitmap, 0, 0, small.width, THUMB_H);
+    return { bitmap, thumb: small.toDataURL() };
+  };
+}
+
+export function GifEditor({ item, project, onSave, onClose, handle }: Props) {
   const { t } = useI18n();
+  const inline = !!project;
+  const projectRef = useRef(project);
+  projectRef.current = project;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const framesRef = useRef<Frame[]>([]);
   const bitmapsRef = useRef<Set<ImageBitmap>>(new Set());
   const timerRef = useRef(0);
   const posRef = useRef(0);
 
-  const srcIsApng = extOf(item.file.name) === 'apng' || item.file.type === 'image/apng';
+  const srcIsApng = !!item && (extOf(item.file.name) === 'apng' || item.file.type === 'image/apng');
 
   const [ver, setVer] = useState(0);
   const [cur, setCur] = useState(0);
@@ -66,7 +102,6 @@ export function GifEditor({ item, onSave, onClose, inline, importFrames, onImpor
   const [caps, setCaps] = useState<Cap[]>([]);
   const [outFmt, setOutFmt] = useState<'gif' | 'apng'>(srcIsApng ? 'apng' : 'gif');
   const [flatten, setFlatten] = useState(false);
-  void outFmt;
   const [matte, setMatte] = useState('#ffffff');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -77,86 +112,145 @@ export function GifEditor({ item, onSave, onClose, inline, importFrames, onImpor
 
   const flattenActive = flatten;
 
-  // ---- decode via shared pipeline (GIF / APNG / static) ----
+  /** The animation's size: fixed by the first file, everything added later is fitted into it. */
+  const sizeRef = useRef<{ w: number; h: number } | null>(null);
+  const setSize = (w: number, h: number) => {
+    sizeRef.current = { w, h };
+    canvasRef.current!.width = w;
+    canvasRef.current!.height = h;
+  };
+  const keep = (f: Frame): Frame => { bitmapsRef.current.add(f.bitmap); return f; };
+
+  // ---- home page: decode the file (GIF / APNG / static) ----
   useEffect(() => {
+    if (!item) return;
     let cancelled = false;
     (async () => {
       const anim = await decodeAnim(item.file);
       if (cancelled) return;
-      const th = 48;
-      const thumbCanvas = document.createElement('canvas');
-      thumbCanvas.width = Math.max(1, Math.round((anim.width / anim.height) * th));
-      thumbCanvas.height = th;
-      const tctx = thumbCanvas.getContext('2d')!;
+      const paint = framePainter(anim.width, anim.height);
       const out: Frame[] = [];
-      for (const f of anim.frames) {
-        const bitmap = await createImageBitmap(f.img);
-        tctx.clearRect(0, 0, thumbCanvas.width, th);
-        tctx.drawImage(bitmap, 0, 0, thumbCanvas.width, th);
-        out.push({ bitmap, delay: f.delay, thumb: thumbCanvas.toDataURL() });
-        bitmapsRef.current.add(bitmap);
+      for (const [index, f] of anim.frames.entries()) {
+        out.push(keep({ asset: '', index, delay: f.delay, ...(await paint(f.img)) }));
         if (cancelled) return;
       }
       framesRef.current = out;
       setRange([0, out.length - 1]);
-      const c = canvasRef.current!;
-      c.width = anim.width;
-      c.height = anim.height;
+      setSize(anim.width, anim.height);
+      setLoaded(true);
+      setVer((v) => v + 1);
+    })().catch(() => { if (!cancelled) setNote(t('fileUnreadable', { name: item.file.name })); });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item?.file]);
+
+  // ---- project: the stored frame list, over the project's files ----
+  /** what was last handed to the project, as JSON (frames are changed in place, so there is no identity to compare) */
+  const savedRef = useRef('');
+  useEffect(() => {
+    if (!inline) return;
+    let cancelled = false;
+    void (async () => {
+      const { doc, asset } = projectRef.current!;
+      if (doc) {
+        const paint = framePainter(doc.w, doc.h);
+        const sources = new Map<string, ImageData[]>();
+        const out: Frame[] = [];
+        for (const { asset: id, index, delay } of doc.frames) {
+          if (!sources.has(id)) {
+            const rec = asset(id);
+            try { sources.set(id, rec ? (await decodeAnim(assetFile(rec))).frames.map((f) => f.img) : []); } catch { sources.set(id, []); }
+          }
+          const img = sources.get(id)![index];
+          if (img) out.push(keep({ asset: id, index, delay, ...(await paint(img)) }));
+          if (cancelled) return;
+        }
+        framesRef.current = out;
+        setSize(doc.w, doc.h);
+        const last = Math.max(0, out.length - 1);
+        setRange([Math.min(doc.range[0], last), Math.min(doc.range[1], last)]);
+        setCaps(doc.caps);
+        capId = Math.max(capId, ...doc.caps.map((c) => c.id));
+        setSpeed(doc.speed);
+        setReverse(doc.reverse);
+        setBoomerang(doc.boomerang);
+        setOutFmt(doc.outFmt);
+        setFlatten(doc.flatten);
+        setMatte(doc.matte);
+        savedRef.current = JSON.stringify(doc);
+      }
       setLoaded(true);
       setVer((v) => v + 1);
     })();
-    return () => {
-      cancelled = true;
-      bitmapsRef.current.forEach((b) => b.close());
-      bitmapsRef.current.clear();
-      framesRef.current = [];
-    };
-  }, [item.file]);
+    return () => { cancelled = true; };
+  }, [inline]);
 
-  // append imported frames (scaled to this GIF's canvas size)
+  useEffect(() => () => {
+    bitmapsRef.current.forEach((b) => b.close());
+    bitmapsRef.current.clear();
+    framesRef.current = [];
+  }, []);
+
+  // ---- project: files waiting in the inbox become frames at the end of the strip ----
+  const placingRef = useRef(false);
+  const takenRef = useRef(new WeakSet<InboxItem>());
+  const placedRef = useRef<InboxItem[]>([]);
   useEffect(() => {
-    if (!importFrames?.length || !loaded) return;
+    const queue = (project?.queue ?? []).filter((q) => !takenRef.current.has(q.item));
+    if (!queue.length || !loaded || placingRef.current) return;
+    placingRef.current = true;
+    setBusy(true);
     void (async () => {
-      try {
-        const frames = framesRef.current;
-        const room = 300 - frames.length;
-        const take = importFrames.slice(0, Math.max(0, room));
-        if (!take.length) return;
-        const w0 = frames[0]?.bitmap.width ?? take[0].img.width;
-        const h0 = frames[0]?.bitmap.height ?? take[0].img.height;
-        const scale = document.createElement('canvas');
-        scale.width = w0;
-        scale.height = h0;
-        const sctx = scale.getContext('2d')!;
-        const th = 48;
-        const tc = document.createElement('canvas');
-        tc.width = Math.max(1, Math.round((w0 / h0) * th));
-        tc.height = th;
-        const tctx = tc.getContext('2d')!;
-        const wasAtEnd = range[1] === frames.length - 1;
-        for (const f of take) {
-          const src = await createImageBitmap(f.img);
-          sctx.clearRect(0, 0, w0, h0);
-          // contain-fit imported content inside the gif canvas
-          const s = Math.min(w0 / src.width, h0 / src.height);
-          const dw = src.width * s;
-          const dh = src.height * s;
-          sctx.drawImage(src, (w0 - dw) / 2, (h0 - dh) / 2, dw, dh);
-          src.close();
-          const bitmap = await createImageBitmap(scale);
-          tctx.clearRect(0, 0, tc.width, th);
-          tctx.drawImage(scale, 0, 0, tc.width, th);
-          frames.push({ bitmap, delay: Math.max(f.delay, 20), thumb: tc.toDataURL() });
-          bitmapsRef.current.add(bitmap);
-        }
-        if (wasAtEnd) setRange(([s]) => [s, framesRef.current.length - 1]);
-        setVer((v) => v + 1);
-      } finally {
-        onImportDone?.();
+      const frames = framesRef.current;
+      const before = frames.length;
+      let dropped = 0;
+      for (const { item: entry, rec } of queue) {
+        takenRef.current.add(entry);
+        placedRef.current.push(entry);
+        try {
+          const file = assetFile(rec);
+          const anim = await decodeAnim(file);
+          const still = !isAnimated({ name: rec.name, mime: rec.blob.type });
+          if (!sizeRef.current) {
+            const s = still ? Math.min(1, STILL_MAX_EDGE / Math.max(anim.width, anim.height)) : 1;
+            setSize(Math.max(1, Math.round(anim.width * s)), Math.max(1, Math.round(anim.height * s)));
+            if (!still && hasSoftEdges(anim.frames[0].img)) setOutFmt('apng');
+          }
+          const { w, h } = sizeRef.current!;
+          const paint = framePainter(w, h);
+          for (const [index, f] of anim.frames.entries()) {
+            if (frames.length >= MAX_FRAMES) { dropped++; continue; }
+            frames.push(keep({ asset: rec.id, index, delay: still ? STILL_DELAY : Math.max(f.delay, 20), ...(await paint(f.img)) }));
+          }
+        } catch { projectRef.current?.say(t('fileUnreadable', { name: rec.name })); }
       }
+      if (dropped) projectRef.current?.say(t('gifFull', { max: String(MAX_FRAMES), n: String(dropped) }));
+      placingRef.current = false;
+      setBusy(false);
+      // a range that ran to the end still does; captions that covered everything still do
+      const end = frames.length - 1;
+      setRange(([s, e]) => [s, e >= before - 1 ? Math.max(0, end) : e]);
+      setCaps((prev) => (before && end >= before ? prev.map((c) => (c.from === 0 && c.to === before - 1 ? { ...c, to: end } : c)) : prev));
+      setVer((v) => v + 1);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [importFrames, loaded]);
+  }, [project?.queue, loaded]);
+
+  // every change goes back to the project
+  useEffect(() => {
+    if (!inline || !loaded || placingRef.current) return;
+    const size = sizeRef.current;
+    const doc: GifDoc = {
+      w: size?.w ?? 0, h: size?.h ?? 0,
+      frames: framesRef.current.map(({ asset, index, delay }) => ({ asset, index, delay })),
+      caps, range, speed, reverse, boomerang, outFmt, flatten, matte,
+    };
+    const json = JSON.stringify(doc);
+    if (json === savedRef.current && !placedRef.current.length) return;
+    if (!size && !placedRef.current.length) return; // still empty
+    savedRef.current = json;
+    projectRef.current?.onDoc(doc, placedRef.current.splice(0));
+  }, [inline, loaded, ver, caps, range, speed, reverse, boomerang, outFmt, flatten, matte]);
 
   const drawCaptions = (ctx: CanvasRenderingContext2D, w: number, h: number, fi: number) => {
     for (const cap of caps) {
@@ -375,63 +469,58 @@ export function GifEditor({ item, onSave, onClose, inline, importFrames, onImpor
   const removeCap = (id: number) => setCaps((prev) => prev.filter((c) => c.id !== id));
 
   // ---- encode ----
-  // Studio's top-bar save button (focus mode) triggers inline saves via a window event
-  const inlineSaveRef = useRef<() => void>(() => {});
-  inlineSaveRef.current = () => { void save(); };
+  const render = async (fmt: AnimFormat, onProgress: (p: number) => void = () => {}): Promise<Blob | null> => {
+    const frames = framesRef.current;
+    if (!frames.length) return null;
+    const w = frames[0].bitmap.width;
+    const h = frames[0].bitmap.height;
+    const tmp = document.createElement('canvas');
+    tmp.width = w;
+    tmp.height = h;
+    const ctx = tmp.getContext('2d', { willReadFrequently: true })!;
+    const order = playOrder();
+    const enc = fmt === 'gif' ? GIFEncoder() : null;
+    const bufs: ArrayBuffer[] = [];
+    const delays: number[] = [];
+    for (const [i, fi] of order.entries()) {
+      ctx.clearRect(0, 0, w, h);
+      if (flattenActive) {
+        ctx.fillStyle = matte;
+        ctx.fillRect(0, 0, w, h);
+      }
+      ctx.drawImage(frames[fi].bitmap, 0, 0);
+      drawCaptions(ctx, w, h, fi);
+      const { data } = ctx.getImageData(0, 0, w, h);
+      const delay = Math.round(frames[fi].delay / speed);
+      if (enc) writeGifFrame(enc, data, w, h, delay, !flattenActive);
+      else { bufs.push(data.slice().buffer); delays.push(delay); }
+      if (i % 4 === 3) { onProgress((i + 1) / order.length); await new Promise((r) => setTimeout(r, 0)); }
+    }
+    if (!enc) return new Blob([UPNG.encode(bufs, w, h, 0, delays)], { type: 'image/apng' });
+    enc.finish();
+    return new Blob([enc.bytes().slice()], { type: 'image/gif' });
+  };
+
+  // the workspace's download button
   useEffect(() => {
-    if (!inline) return;
-    const h = () => inlineSaveRef.current();
-    window.addEventListener(INLINE_SAVE_EVT, h);
-    return () => window.removeEventListener(INLINE_SAVE_EVT, h);
-  }, [inline]);
+    if (!handle) return;
+    handle.current = {
+      render: async (onProgress, wanted) => {
+        const fmt = animFormat(wanted) ?? outFmt;
+        const blob = await render(fmt, onProgress);
+        return blob && new File([blob], `project.${fmt}`, { type: blob.type });
+      },
+    };
+    return () => { handle.current = null; };
+  });
 
   const save = async () => {
-    if (busy || !loaded) return;
+    if (busy || !loaded || !item) return;
     setBusy(true);
     setPlaying(false);
     try {
-      const frames = framesRef.current;
-      const w = frames[0].bitmap.width;
-      const h = frames[0].bitmap.height;
-      const tmp = document.createElement('canvas');
-      tmp.width = w;
-      tmp.height = h;
-      const ctx = tmp.getContext('2d', { willReadFrequently: true })!;
-      const order = playOrder();
-      const base = item.file.name.replace(/\.[^.]+$/, '');
-
-      const renderFrame = (fi: number) => {
-        ctx.clearRect(0, 0, w, h);
-        if (flattenActive) {
-          ctx.fillStyle = matte;
-          ctx.fillRect(0, 0, w, h);
-        }
-        ctx.drawImage(frames[fi].bitmap, 0, 0);
-        drawCaptions(ctx, w, h, fi);
-        return ctx.getImageData(0, 0, w, h);
-      };
-
-      if (outFmt === 'gif') {
-        const enc = GIFEncoder();
-        for (let i = 0; i < order.length; i++) {
-          const img = renderFrame(order[i]);
-          writeGifFrame(enc, img.data, w, h, Math.round(frames[order[i]].delay / speed), !flattenActive);
-          if (i % 4 === 3) await new Promise((r) => setTimeout(r, 0));
-        }
-        enc.finish();
-        onSave(item.id, new File([enc.bytes().slice()], `${base}_edited.gif`, { type: 'image/gif' }));
-      } else {
-        const bufs: ArrayBuffer[] = [];
-        const delays: number[] = [];
-        for (let i = 0; i < order.length; i++) {
-          const img = renderFrame(order[i]);
-          bufs.push(img.data.slice().buffer);
-          delays.push(Math.round(frames[order[i]].delay / speed));
-          if (i % 4 === 3) await new Promise((r) => setTimeout(r, 0));
-        }
-        const out = UPNG.encode(bufs, w, h, 0, delays);
-        onSave(item.id, new File([out], `${base}_edited.apng`, { type: 'image/apng' }));
-      }
+      const blob = await render(outFmt);
+      if (blob) onSave?.(new File([blob], `${item.file.name.replace(/\.[^.]+$/, '')}_edited.${outFmt}`, { type: blob.type }));
     } finally {
       setBusy(false);
     }
@@ -453,7 +542,7 @@ export function GifEditor({ item, onSave, onClose, inline, importFrames, onImpor
       >
         {!inline && (
           <div className="ed-head">
-            <span className="ed-title" title={item.file.name}>{item.file.name}</span>
+            <span className="ed-title" title={item?.file.name}>{item?.file.name}</span>
             <button className="theme-toggle" onClick={onClose} aria-label={t('close')} disabled={busy}>
               <svg viewBox="0 0 24 24" width="16" height="16"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
             </button>
@@ -562,13 +651,14 @@ export function GifEditor({ item, onSave, onClose, inline, importFrames, onImpor
               <span className="sp-label">{t('boomerang')}</span>
             </label>
 
-            <label className="sp-field">
+            {/* a project picks its format on the download button */}
+            {!inline && <label className="sp-field">
               <span className="sp-label">{t('outFormat')}</span>
               <select value={outFmt} onChange={(e) => setOutFmt(e.target.value as 'gif' | 'apng')}>
                 <option value="gif">GIF</option>
                 <option value="apng">APNG</option>
               </select>
-            </label>
+            </label>}
 
             <label className="sp-field sp-check">
               <input
@@ -646,10 +736,13 @@ export function GifEditor({ item, onSave, onClose, inline, importFrames, onImpor
         <div className="ed-foot">
           <span className="ed-hint">{busy ? t('processing') : ''}</span>
           <div className="ed-foot-main">
-            {!inline && <button className="btn btn-ghost" onClick={onClose} disabled={busy}>{t('cancel')}</button>}
-            <button className="btn btn-accent" onClick={save} disabled={busy || !loaded}>
-              {busy ? t('processing') : inline ? t('exportToAssets') : t('save')}
-            </button>
+            {/* a project saves itself, and its download button is in the workspace bar */}
+            {!inline && (
+              <>
+                <button className="btn btn-ghost" onClick={onClose} disabled={busy}>{t('cancel')}</button>
+                <button className="btn btn-accent" onClick={() => void save()} disabled={busy || !loaded}>{busy ? t('processing') : t('save')}</button>
+              </>
+            )}
           </div>
         </div>
       </div>
