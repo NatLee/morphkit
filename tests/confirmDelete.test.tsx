@@ -57,7 +57,7 @@ describe('Projects are deleted only after a confirmation', () => {
 
     const dialog = screen.getByRole('alertdialog', { name: 'Delete this project?' });
     // the message says what goes with it (1 file, 2.0 KB from the launcher stats)
-    await waitFor(() => expect(dialog.textContent).toContain('1 files (2.0 KB)'));
+    await waitFor(() => expect(dialog.textContent).toContain('1 file (2.0 KB)'));
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }));
     expect(idb.deleteProject).not.toHaveBeenCalled();
 
