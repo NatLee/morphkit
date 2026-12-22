@@ -1,10 +1,9 @@
-/** The MorphKit mark: a round station, a line, a square station — one thing becoming another. */
+/** The MorphKit mark: an m whose first arch is round and whose second is square — one thing becoming another. */
 export function BrandMark() {
   return (
-    <svg className="brand-svg" viewBox="0 0 34 22" aria-hidden="true">
-      <path d="M6 11h22" stroke="var(--accent)" strokeWidth="5" />
-      <circle cx="6.5" cy="11" r="4.5" fill="var(--bar)" stroke="var(--bar-ink)" strokeWidth="3" />
-      <rect x="23" y="6.5" width="9" height="9" fill="var(--bar)" stroke="var(--bar-ink)" strokeWidth="3" />
+    <svg className="brand-svg" viewBox="4.5 7 23 18" fill="none" strokeWidth="5" aria-hidden="true">
+      <path d="M16 9.5h9V25" stroke="var(--accent)" />
+      <path d="M7 25V14a4.5 4.5 0 0 1 9 0v11" stroke="var(--bar-ink)" />
     </svg>
   );
 }
