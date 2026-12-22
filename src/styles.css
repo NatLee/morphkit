@@ -163,7 +163,7 @@ select, select option, select optgroup { background-color: var(--bg-raised); col
 }
 
 .brand { display: flex; align-items: center; gap: 10px; font-family: var(--font-display); font-weight: 700; font-size: var(--fs-l); white-space: nowrap; }
-.brand-svg { width: 34px; height: 22px; display: block; flex: none; }
+.brand-svg { width: 28px; height: 22px; display: block; flex: none; }
 
 /* the app's two places: Convert | Projects (phones: the bottom tab bar takes over) */
 .mode-nav { display: flex; align-self: stretch; gap: 24px; }

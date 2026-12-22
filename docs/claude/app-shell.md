@@ -144,8 +144,8 @@ range input (single) | DualRange (range) + fps select + `.fc-progress` + `.ed-fo
 
 ## Small components
 
-- **BrandMark.tsx (10)**: the mark — round station, line, square station — in the bar's own colours. The favicon (index.html), `scripts/gen-icons.mjs` and the
-  README cover draw the same shape.
+- **BrandMark.tsx (9)**: the mark — an m, first arch round, second square — in the bar's own colours. The favicon (index.html), `scripts/gen-icons.mjs` and the
+  README pictures draw the same shape.
 - **Hero.tsx (22)**: the sign. `section.hero(.hero-compact) > div.hero-say (h1.hero-title > span.hero-accent, two lines) + children` (App puts the DropZone in it);
   compact (files listed) leaves only the children.
 - **SizeViz.tsx (45)**: `SizeCompare {before, after, target?}` → `div.size-compare.sc-{smaller|larger|same}[role=img]` (3-col grid: .sc-label,

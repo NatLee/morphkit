@@ -13,7 +13,8 @@ with CSS variables. No state library — App.tsx owns all state.
 
 Installable PWA: `public/manifest.webmanifest` + `public/sw.js` (offline app-shell cache,
 registered PROD-only in `main.tsx`) + `public/icons/*` (brand-mark PNGs — regenerate with
-`node scripts/gen-icons.mjs` from the repo root).
+`node scripts/gen-icons.mjs` from the repo root; it also stamps each icon's URL in the manifest and
+index.html with a hash of the picture, because phones only look again when the address changes).
 
 ## Commands
 
@@ -64,7 +65,7 @@ and i18n key or `{placeholder}` gaps. Rules, triggers, and rationale: `docs/clau
 | `types.ts` | `Item` (per-file state incl. `edit`, `edited`, `meta`, `outUrl`, `error` = ConvertError key, `pdfPassword`), `MediaEdit` (trim/volume/speed/rotate/mute/audioTrack), `Status` |
 | `i18n.tsx` | Custom context. THREE dicts: zh / en / ja — **every new UI string needs all 3 keys** |
 | `styles.css` | The whole look, "transfer map" (see Design language): tokens for both themes, then every component's CSS, editors included |
-| `components/BrandMark.tsx` | The mark: round station, line, square station. Also drawn by index.html (favicon), `scripts/gen-icons.mjs` and `docs/images/cover.html` |
+| `components/BrandMark.tsx` | The mark: an m whose first arch is round and whose second is square. Also drawn by index.html (favicon), `scripts/gen-icons.mjs`, `docs/images/cover.html` and `formats.html` (tests/brandMark.test.ts keeps them the same) |
 | `components/Hero.tsx` | The black sign on the home page: what this is + the drop area as its child; only the drop strip once files are listed |
 | `components/FormatExplorer.tsx` | Home "I have a ___ file, to become…": the kinds, then a route map of what the kind can become (one branch per line, one station per output, `branchesOf`), what the chosen one does, needs and lets you adjust, and the button that opens the file picker (a format pick = `formatTask`); the usual jobs (lib/tasks), a search box and an "all formats" table. Everything from lib/formatMap |
 | `components/RecentProjects.tsx` | Home "Continue": the `RECENT_PROJECTS` (3) projects changed last, one click into each (App `openProject`); only when there are projects |
