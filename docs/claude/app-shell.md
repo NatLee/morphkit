@@ -18,9 +18,7 @@ Local `useTheme()` hook: 3-state `pref` auto|light|dark (cycled by `toggle`; per
 LIVE via a matchMedia listener; `applyTheme` writes `dataset.theme` + the `theme-color` meta.
 
 **Functions** (greppable): `acquireSlot`/`releaseSlot` · `updateSettings` · `patch(id, partial)` ·
-`addFiles` (detectKind → defaultTarget → extractMeta per file; a convert `preset` is applied to every file it fits via `applyTask`, an editor preset opens the first fitting file, and the preset clears unless it is a batch task) · `pickTask` (tool → QR at once; else toggles `preset`) · `runTask(id, taskId)` (card suggestion: convert → `applyTask` + `staleResult`; editor → `openEditorFor`, a locked PDF asks for its password first) · `setOption`/`resetOptions` (per-file overrides, invariant 33) · `runConvert(id)` (doc→`convertDoc` (multi → .zip) / pdf→pdfToImages|pdfToText|pdf→docx/md/html via text→convertDoc|
-mergeToPdf re-save, multi-page raster swaps `outName` to .zip / image→pdf→imageToPdf / image→convertImage /
-apng|gif→convertAnimImage / else convertMedia) · `changeTarget` (no-op when unchanged — re-tapping the active phone chip keeps the result; else drops `outUrl`) · `schedule(id)` (images run immediately EXCEPT image→pdf; a/v + pdf
+`addFiles` (detectKind → defaultTarget → extractMeta per file; a convert `preset` is applied to every file it fits via `applyTask`, an editor preset opens the first fitting file, and the preset clears unless it is a batch task) · `pickTask` (tool → QR at once; else toggles `preset`) · `runTask(id, taskId)` (card suggestion: convert → `applyTask` + `staleResult`; editor → `openEditorFor`, a locked PDF asks for its password first) · `setOption`/`resetOptions` (per-file overrides, invariant 33) · `runConvert(id)` (item state around `convertFile` from lib/convertFile, which picks the pipeline; `multi` results are named .zip) · `changeTarget` (no-op when unchanged — re-tapping the active phone chip keeps the result; else drops `outUrl`) · `schedule(id)` (images run immediately EXCEPT image→pdf; a/v + pdf
 queue through semaphore) · `addNote(text)` (Ctrl+V plain text or the DropZone `.dz-note` link → note-N.md doc item, editor opens) ·
 `qrOpen` state (null closed / '' maker / text reader) renders `<QrTool>` (its .qr-overlay sits at z90 ≤640 so the z95 tab bar stays usable and the QR tab
 toggles it closed; sticky head + .qr-foot close as fallbacks) · topbar `.qr-btn` + the home task `qr` + FileCard chip open it (phones have no QR tab any more; the sheet closes with its own buttons or any tab) ·
@@ -33,10 +31,9 @@ shown when `mergeable` > 1) · `convertAll` · `remove`/`clearAll` (only drop it
 the edited file IS the deliverable; pdf save also clears `pdfPassword`). `unlockPdf(id, pw)` verifies with
 pdf.js then patches `pdfPassword` + re-probes meta; `pwFor` state renders `<PdfPasswordModal>` (opened by
 FileCard `onUnlock`, by `schedule` on a locked pdf, by `mergeAll` hitting a locked item, or by `runConvert`
-catching `PdfPasswordError`). PDF→PDF falls back to `rasterizePdf` when qpdf can't decrypt.
+catching `PdfPasswordError`).
 OCR (invariant 32): `askOcr` is the `OcrConsent` every OCR job gets — the first caller sets `ocrAsk` (renders a
-`<ConfirmDialog tone=accent>` with size + host), later callers await the same `ocrGate` promise. Image `txt` → `imageToText`;
-PDF txt/md/html/docx go through `readText` = `withOcr(..., pdfToText(..., read))`.
+`<ConfirmDialog tone=accent>` with size + host), later callers await the same `ocrGate` promise. The OCR calls themselves are in lib/convertFile.
 Effects: window `paste` (skipped while editor/drawer open), `keydown` Escape closes drawer.
 
 **JSX shell**:

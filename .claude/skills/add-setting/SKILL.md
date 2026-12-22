@@ -24,12 +24,12 @@ lib/settingFields.ts + wire into buildArgs". Read `docs/claude/libs.md` first if
    - audio/video → `buildArgs` (or a helper like `rateOpts`/`audioOpts`/`vfChain`) in
      `src/lib/ffmpegClient.ts`. Trim args go BEFORE `-i`; vf order is rotate→setpts→extra→scale.
      Remember encoder quirks: vorbis `-q:a` scale is inverted (10−q); m4a/aac never VBR.
-   - static images → `convertImage` params in `src/lib/imageConvert.ts` + call site in App `runConvert`.
+   - static images → `convertImage` params in `src/lib/imageConvert.ts` + call site in `src/lib/convertFile.ts`.
    - gif/apng → `convertAnimImage` / `encodeGIFBlob` in `src/lib/animImage.ts`.
-   - In App `runConvert`, read the value from `s` (the file's effective settings), never from
-     `settingsRef.current` (CLAUDE.md invariant 33).
-   - PDF → images → the `pdfToImages` arguments in App `runConvert` (like `pdfImageScale`).
-   - documents → the `ConvertDocOpts` object App `runConvert` passes to `convertDoc` (like `docPdfText`).
+   - In `convertFile`, read the value from `ctx.settings` (the file's effective settings), never from
+     `loadSettings()` (CLAUDE.md invariant 33).
+   - PDF → images → the `pdfToImages` arguments in `convertFile` (like `pdfImageScale`).
+   - documents → the `ConvertDocOpts` object `convertFile` passes to `convertDoc` (like `docPdfText`).
 4. **i18n** — add the label key (+ hint key if any) to ALL THREE dicts in `src/i18n.tsx`
    (find them with `const zh: Dict`, `const en: Dict`, `const ja: Dict`) at the matching position.
    Missing keys render as the raw key string with no warning; `npm run check:context` catches them.

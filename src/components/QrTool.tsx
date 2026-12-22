@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useI18n } from '../i18n';
 import { ColorPicker } from './ColorPicker';
+import { downloadBlob } from '../lib/download';
 import { classifyPayload, decodeFrame, decodeQr, DEFAULT_QR, payloads, qrToCanvas, qrToSvg, type QrStyle } from '../lib/qr';
 
 type Tab = 'make' | 'read';
@@ -91,14 +92,6 @@ export function QrTool({ initialDecoded, onAddImage, onClose }: Props) {
     return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('encode'))), 'image/png'));
   };
   const fileName = () => `qr-${(tpl === 'url' ? text.replace(/^https?:\/\//, '').split(/[/?#]/)[0] : tpl).replace(/[^a-z0-9._-]+/gi, '_').slice(0, 40) || 'code'}`;
-  const download = (blob: Blob, name: string) => {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = name;
-    a.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 10000);
-  };
   const copyPng = async () => {
     try {
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': await exportPng() })]);
@@ -290,8 +283,8 @@ export function QrTool({ initialDecoded, onAddImage, onClose }: Props) {
               {err && <p className="pw-err">{err}</p>}
               <p className="ed-hint qr-payload" title={payload}>{payload.length} {t('qrChars')}</p>
               <div className="qr-actions">
-                <button className="btn btn-accent" disabled={!payload || !!err} onClick={async () => download(await exportPng(), `${fileName()}.png`)}>PNG</button>
-                <button className="btn btn-ghost" disabled={!payload || !!err} onClick={async () => download(new Blob([await qrToSvg(payload, st)], { type: 'image/svg+xml' }), `${fileName()}.svg`)}>SVG</button>
+                <button className="btn btn-accent" disabled={!payload || !!err} onClick={async () => downloadBlob(await exportPng(), `${fileName()}.png`)}>PNG</button>
+                <button className="btn btn-ghost" disabled={!payload || !!err} onClick={async () => downloadBlob(new Blob([await qrToSvg(payload, st)], { type: 'image/svg+xml' }), `${fileName()}.svg`)}>SVG</button>
                 <button className="btn btn-ghost" disabled={!payload || !!err} onClick={() => void copyPng()}>{copied ? t('copied') : t('copyResult')}</button>
                 <button className="btn btn-ghost" disabled={!payload || !!err} onClick={async () => { onAddImage(new File([await exportPng()], `${fileName()}.png`, { type: 'image/png' })); onClose(); }}>{t('qrToList')}</button>
               </div>

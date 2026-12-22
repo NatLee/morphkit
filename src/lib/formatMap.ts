@@ -54,7 +54,7 @@ export function allOutputs(rows: readonly FormatRow[] = formatRows()): string[] 
 }
 
 /**
- * What a conversion needs before it can run, mirroring runConvert's branches: audio and video go
+ * What a conversion needs before it can run, mirroring convertFile's branches: audio and video go
  * through ffmpeg (a one-time engine download), image → text through OCR (asks first), PDF → text
  * reads the text layer and uses OCR only for scanned pages, document → PDF fetches the CJK font
  * pieces it uses. Everything else is done by the browser alone.
