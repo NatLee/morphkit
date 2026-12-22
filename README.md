@@ -101,7 +101,7 @@ of file, and its own options.
 **Projects** (called Studio until November 2026) are for putting several files together, and for work you come back to: contracts and scans merged into one PDF, a podcast episode, a poster, a video with new music.
 
 - **Open anything as a project**: every file on the home page has the button. Pick several and you choose: all in one project, or one each.
-- **Everything goes in**: drop, paste or add files at any time. A PDF project takes PDFs, photos, Word files and spreadsheets and joins them in order; an audio project gives each recording its own track and can line them up one after another.
+- **Everything goes in**: drop, paste or add files at any time. A PDF project takes PDFs, photos, Word files and spreadsheets and joins them in order; an audio project gives each recording its own track and can line them up one after another. An empty project lists what goes in and what each file becomes; a file it has no use for is named, with the project it belongs in.
 - **It saves itself.** There is no save button: pages, layers, captions and tracks are still there when you come back, and your original files stay untouched.
 - **One download button** with every format the home page can make from the result: a PDF project also downloads as PNG, Word or text, a mix as MP3 or FLAC, a video as GIF.
 

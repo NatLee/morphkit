@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { detectKind } from '../src/lib/formats';
-import { acceptFor, downloadFormat, hasResult, projectFormats, projectNameFrom, projectTypeFor, projectTypesFor, useIn, type FileLike } from '../src/lib/projectFiles';
+import { acceptFor, downloadFormat, formatsOf, hasResult, mayFit, notTakenBy, projectFormats, projectNameFrom, projectTypeFor, projectTypesFor, takenBy, useIn, type FileLike } from '../src/lib/projectFiles';
 import { emptyProject, type ProjectType } from '../src/lib/studioTypes';
 
 const like = (name: string, mime = ''): FileLike => ({ name, mime, kind: detectKind(new File([], name, { type: mime })) ?? '' });
@@ -35,6 +36,43 @@ describe('what a project does with a file', () => {
     const audio = acceptFor('audio').split(',');
     expect(audio).toEqual(expect.arrayContaining(['.mp3', '.mp4']));
     expect(audio).not.toContain('.pdf');
+  });
+});
+
+// People could not tell what a project takes until they tried ("I put a sound into a PDF project")
+describe('what an empty project says', () => {
+  const TYPES: ProjectType[] = ['audio', 'image', 'gif', 'video', 'pdf', 'text', 'sheet'];
+  it('lists every file it takes once, and the rest as not fitting', () => {
+    for (const type of TYPES) {
+      const taken = takenBy(type).flatMap((r) => r.classes);
+      const left = notTakenBy(type);
+      expect(new Set([...taken, ...left]).size, type).toBe(8); // the eight file classes
+      expect(taken.length + left.length, type).toBe(8);
+      for (const c of taken) for (const f of formatsOf(c)) expect(useIn(type, like(`x.${f}`)), `${type} ${f}`).not.toBeNull();
+      for (const c of left) for (const f of formatsOf(c)) expect(useIn(type, like(`x.${f}`)), `${type} ${f}`).toBeNull();
+    }
+  });
+  it('has the words for it in every language', () => {
+    const src = readFileSync('src/i18n.tsx', 'utf8');
+    const keys = [...TYPES.flatMap((t) => [`start_${t}`, ...takenBy(t).map((r) => `becomes_${r.becomes}`)]), ...takenBy('pdf').concat(takenBy('video')).flatMap((r) => r.classes).map((c) => `cls_${c}`)];
+    for (const k of new Set(keys)) expect(src.split(`\n  ${k}: `).length - 1, k).toBe(3); // zh, en, ja
+  });
+  it('names a format once', () => {
+    expect(formatsOf('image')).toContain('jpg');
+    expect(formatsOf('image')).not.toContain('jpeg');
+    expect(formatsOf('image')).not.toContain('gif');
+  });
+});
+
+describe('files hanging over a project', () => {
+  it('says no only when nothing in the hand fits', () => {
+    expect(mayFit('pdf', ['audio/mpeg'])).toBe(false);
+    expect(mayFit('pdf', ['audio/mpeg', 'image/png'])).toBe(true);
+    expect(mayFit('audio', ['application/pdf'])).toBe(false);
+  });
+  it('does not guess when the browser does not tell', () => {
+    expect(mayFit('pdf', [''])).toBe(true);
+    expect(mayFit('pdf', [])).toBe(true);
   });
 });
 

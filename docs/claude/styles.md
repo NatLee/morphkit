@@ -122,7 +122,7 @@
     .pj-rail .pj-rail-h .pj-f(.on .warn; --c = type colour) .pj-f-dot .pj-f-name .pj-f-n .pj-f-size (≤760: the rail is one scrolling row
     of chips, headings/bars/sizes hidden) .pj-store .pj-main · .np .np-drop(.hot) .np-msg .mini-modal.np-modal (820px dialog; beats the 380px .mini-modal) ·
     `typed projects`: .type-badge .tb-audio/image/gif/video/pdf/text/sheet · `project bar`: .st-saved(.saved .saving .error) .st-download .st-download-more .st-job ·
-    .asset-row(relative: anchors its menu) .asset-text .asset-used .asset-do · .start-panel .start-hint · .start-ask .start-names .start-options .start-option ·
+    .asset-row(relative: anchors its menu) .asset-text .asset-used .asset-do · .st-takes .st-misfit .st-drop-say(.misfit) · .start-panel(container query at 560px) .start-takes .start-becomes .start-facts .start-hint · .start-ask .start-names .start-options .start-option ·
     `inline editors`: .ie-inline-wrap .editor.ie-inline(flex column, overflow hidden, viewport fills) ·
     `video workspace`: .vw .vw-top(1fr|8px .split-gutter|min(--vw-side-w,44vw); 1fr ≤760)
     .vw-preview(var(--vw-ph, 34vh) via .split-gutter.h; 26vh ≤640) .vw-side .vw-extract .vw-note ·

@@ -39,13 +39,14 @@ layout `'mk-layout'` / sort `'mk-sort'` (`useStored`) · `metaPj` + facts (info 
 `card(p)` = `.pj-card > button.pj-open (.pj-thumb, .pj-tags with .type-badge + .pj-backup, .pj-name, .pj-meta, <Meter>) + <MoreMenu>`
 (project info · back up as ZIP · delete). Two hidden inputs: files (`ACCEPT`), backups (.zip); both go to `onFiles`.
 
-## ProjectWorkspace.tsx (691) — one open project
+## ProjectWorkspace.tsx (720) — one open project
 
-Props `{project, latest(), patch, saver, saveState, onLeave, onBackup, onDelete, onOpen, askOcr}`. `latest()` = the newest record; async code
+Props `{project, latest(), patch, saver, saveState, onLeave, onBackup, onDelete, onOpen, onStart, askOcr}`. `latest()` = the newest record; async code
 must read it, not `project`.
 
 **Files in**: `addFiles(files, at?)` (the only way in: store → assets → inbox; names an `autoNamed` project) · `queueAsset(a)` (an old file
-again) · `settle()` (effect on inbox/job/framePick/`turn`; first item only: `useIn` null → message, `'frames'` → FramePicker, `{to}` →
+again) · files `useIn` has no use for are NOT stored: they go to `misfits` → `<MisfitNotice>` (why, what fits, `onStart` = a project of their own) ·
+`drag` ('fits' | 'misfit', from `mayFit`) → `.st-drop-say` while files hang over the page; the whole `.studio` is the drop target · `settle()` (effect on inbox/job/framePick/`turn`; first item only: `useIn` null → message, `'frames'` → FramePicker, `{to}` →
 `convertHead`; video → `videoDoc`, sound → `placeSound` → `withSound`, first picture → base, document → `textAssetId`) ·
 `replaceHead` (the converted file takes the item's place; stops when the workspace is gone, `alive`) · `converted` (never convert twice) ·
 `drop(items, more)` takes items out of the inbox in the same patch as their result.
@@ -68,7 +69,9 @@ Dragging a file row uses the `ASSET_DRAG` type; the `.asset-do` button is the to
 
 - `StartFromFiles.tsx`: `useStartFromFiles({onOpen, say})` → `{start(files), dialog}`, used by App and Studio. One file → its project; several →
   `.start-ask` dialog (together in a type from `projectTypesFor`, or one each); ZIP → `unpackProject`; unknown files are named.
-- `StartPanel.tsx`: `.start-panel`, what an empty project shows (hint, file picker with `acceptFor(type)`, extra buttons as children).
+- `StartPanel.tsx`: `.start-panel`, what an empty project shows: `.start-takes` (file → what it becomes, from `takenBy`), the picker (`acceptFor(type)`), extra buttons as
+  children, `.start-facts` (what does not fit, what can be downloaded); `brief` = sentence and button only (a video project with tracks but no film). Also `takesNames`
+  (one line, used by the file panel and the new-project cards) and `MisfitNotice` (`.st-misfit`).
 - `BlankCanvasDialog.tsx`: size presets for an empty picture or frame. `TypeGlyph.tsx`: the icon of a project type.
 
 ## Mixer.tsx (463) — multi-track timeline

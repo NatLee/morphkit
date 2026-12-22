@@ -1,4 +1,4 @@
-import { DOC_OUTPUTS, docTypeOf, EXTENSIONS, extOf, isTextDoc, outputsFor, SAME_FORMAT, type Kind } from './formats';
+import { detectKind, DOC_OUTPUTS, docTypeOf, EXTENSIONS, extOf, isTextDoc, outputsFor, SAME_FORMAT, type Kind } from './formats';
 import type { AssetRec, GifDoc, ProjectRec, ProjectType } from './studioTypes';
 
 /**
@@ -10,7 +10,7 @@ import type { AssetRec, GifDoc, ProjectRec, ProjectType } from './studioTypes';
 export interface FileLike { name: string; kind: string; mime?: string }
 
 /** File kinds as projects see them: animations are not stills, a Word file is not plain text. */
-type FileClass = 'image' | 'anim' | 'audio' | 'video' | 'pdf' | 'text' | 'rich' | 'sheet';
+export type FileClass = 'image' | 'anim' | 'audio' | 'video' | 'pdf' | 'text' | 'rich' | 'sheet';
 
 const ANIMATED_EXT = new Set(['gif', 'apng']);
 const ANIMATED_MIME = new Set(['image/gif', 'image/apng']);
@@ -29,20 +29,63 @@ function classOf(f: FileLike): FileClass | null {
 /** `as-is`: the editor takes it · `frames`: the user picks a moment of the video · `to`: converted first. */
 export type FileUse = 'as-is' | 'frames' | { to: string };
 
-const ACCEPTS: Record<ProjectType, Partial<Record<FileClass, FileUse>>> = {
-  audio: { audio: 'as-is', video: 'as-is' },
-  image: { image: 'as-is', anim: 'as-is', video: 'frames' },
-  gif: { image: 'as-is', anim: 'as-is', video: 'frames' },
-  video: { video: 'as-is', audio: 'as-is', anim: { to: 'mp4' } },
-  pdf: { pdf: 'as-is', image: 'as-is', anim: 'as-is', text: { to: 'pdf' }, rich: { to: 'pdf' }, sheet: { to: 'pdf' } },
-  text: { text: 'as-is', rich: { to: 'md' } },
-  sheet: { sheet: 'as-is' },
+/**
+ * Per project type, every file it takes: what is done with it, and what it becomes there (the
+ * `becomes_*` string an empty project shows). A class that is not listed does not fit.
+ */
+const ACCEPTS: Record<ProjectType, Partial<Record<FileClass, { use: FileUse; becomes: string }>>> = {
+  audio: { audio: { use: 'as-is', becomes: 'track' }, video: { use: 'as-is', becomes: 'sound' } },
+  image: { image: { use: 'as-is', becomes: 'layer' }, anim: { use: 'as-is', becomes: 'still' }, video: { use: 'frames', becomes: 'moment' } },
+  gif: { image: { use: 'as-is', becomes: 'frame' }, anim: { use: 'as-is', becomes: 'frames' }, video: { use: 'frames', becomes: 'clip' } },
+  video: { video: { use: 'as-is', becomes: 'film' }, audio: { use: 'as-is', becomes: 'score' }, anim: { use: { to: 'mp4' }, becomes: 'toFilm' } },
+  pdf: {
+    pdf: { use: 'as-is', becomes: 'pages' },
+    image: { use: 'as-is', becomes: 'page' }, anim: { use: 'as-is', becomes: 'page' },
+    text: { use: { to: 'pdf' }, becomes: 'layout' }, rich: { use: { to: 'pdf' }, becomes: 'layout' }, sheet: { use: { to: 'pdf' }, becomes: 'layout' },
+  },
+  text: { text: { use: 'as-is', becomes: 'edit' }, rich: { use: { to: 'md' }, becomes: 'toText' } },
+  sheet: { sheet: { use: 'as-is', becomes: 'cells' } },
 };
 
 /** How a project of this type uses the file; null = it has no use for it. */
 export function useIn(type: ProjectType, f: FileLike): FileUse | null {
   const c = classOf(f);
-  return (c && ACCEPTS[type][c]) ?? null;
+  return (c && ACCEPTS[type][c]?.use) ?? null;
+}
+
+// ---------- saying it: what fits, before anyone tries ----------
+
+/** Every file class, in the order the app lists them (their names: `cls_*`). */
+const CLASSES: readonly FileClass[] = ['pdf', 'image', 'anim', 'video', 'audio', 'text', 'rich', 'sheet'];
+
+/** What fits into a project: one entry per thing files become there, with the classes that become it. */
+export function takenBy(type: ProjectType): { becomes: string; classes: FileClass[] }[] {
+  const rows = new Map<string, FileClass[]>();
+  for (const [c, { becomes }] of Object.entries(ACCEPTS[type]) as [FileClass, { becomes: string }][]) {
+    rows.set(becomes, [...(rows.get(becomes) ?? []), c]);
+  }
+  return [...rows].map(([becomes, classes]) => ({ becomes, classes }));
+}
+
+/** The classes a project has no use for. */
+export const notTakenBy = (type: ProjectType): FileClass[] => CLASSES.filter((c) => !ACCEPTS[type][c]);
+
+/** The formats of a class under their usual names (JPG, not also JPEG). */
+export function formatsOf(cls: FileClass): string[] {
+  const all = (Object.entries(EXTENSIONS) as [Kind, readonly string[]][])
+    .flatMap(([kind, exts]) => exts.filter((e) => classOf({ name: `x.${e}`, kind }) === cls));
+  return [...new Set(all.map((e) => SAME_FORMAT[e] ?? e))];
+}
+
+/**
+ * May files being dragged over a project go in? A browser tells only their MIME types until they are
+ * dropped, and for some not even that: only when every one is known not to fit is the answer no.
+ */
+export function mayFit(type: ProjectType, mimes: readonly string[]): boolean {
+  return !mimes.length || mimes.some((mime) => {
+    const kind = detectKind({ name: '', type: mime });
+    return !kind || useIn(type, { name: '', kind, mime }) !== null;
+  });
 }
 
 /** `accept` for the file pickers of a project: only what it has a use for. */
@@ -52,7 +95,7 @@ export const acceptFor = (type: ProjectType): string =>
     .join(',');
 
 /** The project one file starts. */
-const STARTS: Record<FileClass, ProjectType> = {
+export const STARTS: Readonly<Record<FileClass, ProjectType>> = {
   image: 'image', anim: 'gif', audio: 'audio', video: 'video', pdf: 'pdf', text: 'text', rich: 'text', sheet: 'sheet',
 };
 export function projectTypeFor(f: FileLike): ProjectType | null {
@@ -99,6 +142,9 @@ export const RESULT_KIND: Record<ProjectType, Kind> = {
 const RENDERS_AS: Partial<Record<ProjectType, string>> = { audio: 'wav', image: 'png', gif: 'gif', video: 'mp4', pdf: 'pdf' };
 /** The format the download button starts with. */
 const FIRST_FORMAT: Partial<Record<ProjectType, string>> = { audio: 'mp3', image: 'png', gif: 'gif', video: 'mp4', pdf: 'pdf', text: 'pdf' };
+
+/** The file a text or sheet project makes when it starts from nothing. */
+export const BLANK_EXT: Partial<Record<ProjectType, string>> = { text: 'md', sheet: 'csv' };
 
 /** A file's format under its usual name (jpeg → jpg, htm → html). */
 export function formatOf(name: string): string {

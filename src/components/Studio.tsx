@@ -135,7 +135,11 @@ export function Studio({ enterProjectId = null, onProjectCount, askOcr }: Studio
     for (const p of made) stored.current.add(p.id);
     setProjects((prev) => [...made, ...prev]);
   };
-  const { start, dialog } = useStartFromFiles({ say, onOpen: (made) => { adopt(made); if (made.length === 1) open(made[0]); } });
+  const { start, dialog } = useStartFromFiles({ say, onOpen: (made) => {
+    adopt(made);
+    if (made.length === 1) open(made[0]);
+    else if (curRef.current) say(t('startedMany', { n: String(made.length) })); // the list would show them
+  } });
   const spunOff = async (p: ProjectRec) => {
     await saver.flush();
     adopt([p]);
@@ -232,6 +236,7 @@ export function Studio({ enterProjectId = null, onProjectCount, askOcr }: Studio
           onBackup={() => void backup(cur)}
           onDelete={() => void askTrash(cur)}
           onOpen={(p) => void spunOff(p)}
+          onStart={(files) => void saver.flush().then(() => start(files.map((file): StartFile => ({ file }))))}
           askOcr={askOcr}
         />
       ) : (
