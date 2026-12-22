@@ -8,8 +8,8 @@ import { SettingsPanel } from './components/SettingsPanel';
 import { FormatExplorer } from './components/FormatExplorer';
 import { RecentProjects } from './components/RecentProjects';
 import { useStartFromFiles } from './components/StartFromFiles';
-import { StackBar } from './components/SizeViz';
-import { sizeChange, sumBy } from './lib/sizeStats';
+import { BrandMark } from './components/BrandMark';
+import { sizeChange } from './lib/sizeStats';
 import { MediaEditor } from './components/MediaEditor';
 import { InstallPrompt } from './components/InstallPrompt';
 import { Studio } from './components/Studio';
@@ -21,8 +21,8 @@ import { ConfirmDialog } from './components/ConfirmDialog';
 import { DocEditor } from './components/DocEditor';
 import { QrTool } from './components/QrTool';
 import { SheetEditor } from './components/SheetEditor';
-import { LANGS, useI18n } from './i18n';
-import { KINDS, defaultTarget, detectKind, docTypeOf, extOf, formatBytes, outputFileName, SLOW_IMAGE_OUTPUTS } from './lib/formats';
+import { LANGS, useI18n, type Lang } from './i18n';
+import { ACCEPT, acceptOf, defaultTarget, detectKind, docTypeOf, extOf, formatBytes, outputFileName, SLOW_IMAGE_OUTPUTS, type Kind } from './lib/formats';
 import { convertFile, type EngineState } from './lib/convertFile';
 import { downloadBlob } from './lib/download';
 import { extractMeta } from './lib/metadata';
@@ -46,8 +46,10 @@ const KIND_NAME: Record<string, string> = { image: 'kindImage', audio: 'kindAudi
 
 /** 'auto' follows the OS (app-like default); light/dark are manual overrides. */
 type ThemePref = 'auto' | 'light' | 'dark';
+const THEME_LABEL: Record<ThemePref, string> = { auto: 'themeAuto', light: 'themeLight', dark: 'themeDark' };
 
-const THEME_COLORS = { light: '#f2f5fb', dark: '#0a0e1c' } as const;
+/** The browser's own bar continues the top bar (`--bar`); index.html sets the same two before the first paint. */
+const THEME_COLORS = { light: '#15181c', dark: '#0c111d' } as const;
 
 /** Flip the page theme + keep the browser/PWA chrome color in sync
     (initial values come from the index.html inline script). */
@@ -295,10 +297,21 @@ export default function App() {
     }
   };
 
-  /** A task picked on the home page: tools open at once, the rest wait for files. */
+  /** The one file picker of this page: every file the app opens and project backups, or one kind of file. */
+  const pickerRef = useRef<HTMLInputElement>(null);
+  const browse = (kind?: Kind) => {
+    const input = pickerRef.current;
+    if (!input) return;
+    input.accept = kind ? acceptOf(kind) : `${ACCEPT},.zip`;
+    input.click();
+  };
+
+  /** A task picked on the home page: tools open at once, the rest ask for the files (and keep waiting for them). */
   const pickTask = (task: Task) => {
-    if (task.run === 'tool') { setQrOpen(''); return; }
-    setPreset((cur) => (cur === task.id ? null : task.id));
+    if (task.run === 'tool' || task.kind === 'other') { setQrOpen(''); return; }
+    presetRef.current = task.id;
+    setPreset(task.id);
+    browse(task.run === 'batch' ? undefined : task.kind); // merging takes more than one kind
   };
 
   /** A result made with other options no longer matches: drop it and go back to ready. */
@@ -533,8 +546,7 @@ export default function App() {
   const doneCount = items.filter((i) => i.status === 'done').length;
   const activeCount = items.filter((i) => i.status === 'converting' || i.status === 'queued').length;
   const totalSize = items.reduce((s, i) => s + i.file.size, 0);
-  // the list by kind, and what the finished conversions did to the size (editor saves are not conversions)
-  const kindBytes = sumBy(items, KINDS.map((k) => k.kind), (i) => i.kind, (i) => i.file.size);
+  // what the finished conversions did to the size (editor saves are not conversions)
   const converted = items.filter((i) => i.status === 'done' && i.outSize != null && !i.edited);
   const convertedIn = converted.reduce((s, i) => s + i.file.size, 0);
   const convertedOut = converted.reduce((s, i) => s + (i.outSize ?? 0), 0);
@@ -552,77 +564,48 @@ export default function App() {
   return (
     <div className={`app${mode === 'studio' ? ' studio-mode' : ''}`}>
       <header className="topbar">
-        <div className="brand">
-          <span className="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 32 32">
-              {/* chamfered cyber mark, mirrors the favicon */}
-              <defs>
-                <linearGradient id="brand-g" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0" stopColor="var(--accent)" />
-                  <stop offset="1" stopColor="var(--paint-red)" />
-                </linearGradient>
-              </defs>
-              <path d="M6 1h20l5 5v20l-5 5H6l-5-5V6z" fill="var(--mark-bg)" />
-              <path d="M10 21V11l6 6 6-6v10" stroke="url(#brand-g)" strokeWidth="2.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </span>
-          <span className="brand-name">MorphKit</span>
-        </div>
+        <div className="topbar-in">
+          <div className="brand"><BrandMark /><span>MorphKit</span></div>
 
-        {/* the two places of the app; phones use the bottom tab bar instead (CSS hides this ≤640) */}
-        <nav className="mode-nav" aria-label="MorphKit">
-          <button className={mode === 'convert' ? 'active' : ''} aria-current={mode === 'convert' ? 'page' : undefined} onClick={() => setMode('convert')}>
-            {t('navHome')}
-          </button>
-          <button
-            className={mode === 'studio' ? 'active' : ''}
-            aria-current={mode === 'studio' ? 'page' : undefined}
-            title={t('navProjectsTip')}
-            onClick={showProjects}
-          >
-            {t('navProjects')}
-            {projectCount > 0 && <span className="mode-nav-n">{projectCount}</span>}
-          </button>
-        </nav>
+          {/* the two places of the app; phones use the bottom tab bar instead (CSS hides this ≤640) */}
+          <nav className="mode-nav" aria-label="MorphKit">
+            <button type="button" className={mode === 'convert' ? 'active' : ''} aria-current={mode === 'convert' ? 'page' : undefined} onClick={() => setMode('convert')}>
+              {t('navHome')}
+            </button>
+            <button
+              type="button"
+              className={mode === 'studio' ? 'active' : ''}
+              aria-current={mode === 'studio' ? 'page' : undefined}
+              title={t('navProjectsTip')}
+              onClick={showProjects}
+            >
+              {t('navProjects')}
+              {projectCount > 0 && <span className="mode-nav-n">{projectCount}</span>}
+            </button>
+          </nav>
 
-        <div className="topbar-actions">
-          <button className="theme-toggle qr-btn" onClick={() => setQrOpen('')} aria-label={t('qrTitle')} title={t('qrTitle')}>
-            <svg viewBox="0 0 24 24" width="17" height="17"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2v2h-2zM16 18h2v2h-2zM14 20h1M20 18v2" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg>
-          </button>
-          <div className="lang-switch" role="group">
-            {LANGS.map((l) => (
-              <button
-                key={l.code}
-                className={lang === l.code ? 'active' : ''}
-                onClick={() => setLang(l.code)}
-              >
-                {l.label}
-              </button>
-            ))}
-          </div>
-          <button
-            className={`theme-toggle${showSettings ? ' active' : ''}`}
-            onClick={() => setShowSettings((v) => !v)}
-            aria-label={t('settings')}
-            title={t('settings')}
-          >
-            <svg viewBox="0 0 24 24" width="17" height="17"><path d="M10.3 3.6a2 2 0 0 1 3.4 0l.6 1a2 2 0 0 0 2.1.9l1.1-.2a2 2 0 0 1 2.3 2.3l-.2 1.1a2 2 0 0 0 .9 2.1l1 .6a2 2 0 0 1 0 3.4l-1 .6a2 2 0 0 0-.9 2.1l.2 1.1a2 2 0 0 1-2.3 2.3l-1.1-.2a2 2 0 0 0-2.1.9l-.6 1a2 2 0 0 1-3.4 0l-.6-1a2 2 0 0 0-2.1-.9l-1.1.2a2 2 0 0 1-2.3-2.3l.2-1.1a2 2 0 0 0-.9-2.1l-1-.6a2 2 0 0 1 0-3.4l1-.6a2 2 0 0 0 .9-2.1l-.2-1.1A2 2 0 0 1 6.5 5.3l1.1.2a2 2 0 0 0 2.1-.9z" fill="none" stroke="currentColor" strokeWidth="1.6" /><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
-          </button>
-          <button
-            className="theme-toggle"
-            onClick={toggle}
-            aria-label={t(pref === 'auto' ? 'themeAuto' : pref === 'light' ? 'themeLight' : 'themeDark')}
-            title={t(pref === 'auto' ? 'themeAuto' : pref === 'light' ? 'themeLight' : 'themeDark')}
-          >
-            {pref === 'auto' ? (
+          <div className="topbar-actions">
+            <button type="button" className="bar-btn" onClick={() => setQrOpen('')} title={t('qrTitle')}>
+              <svg viewBox="0 0 24 24" width="20" height="20"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2v2h-2zM16 18h2v2h-2zM14 20h1M20 18v2" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg>
+              <span>{t('task_qr')}</span>
+            </button>
+            <select className="bar-lang" aria-label={t('language')} value={lang} onChange={(e) => setLang(e.target.value as Lang)}>
+              {LANGS.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
+            </select>
+            <button type="button" className="bar-btn" onClick={toggle} aria-label={t(THEME_LABEL[pref])} title={t(THEME_LABEL[pref])}>
+              {pref === 'auto' ? (
               // half-filled circle = follow the system
-              <svg viewBox="0 0 24 24" width="17" height="17"><circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" strokeWidth="1.8" /><path d="M12 3.8a8.2 8.2 0 0 1 0 16.4z" fill="currentColor" /></svg>
+              <svg viewBox="0 0 24 24" width="20" height="20"><circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" strokeWidth="1.8" /><path d="M12 3.8a8.2 8.2 0 0 1 0 16.4z" fill="currentColor" /></svg>
             ) : pref === 'light' ? (
-              <svg viewBox="0 0 24 24" width="17" height="17"><path d="M12 4V2m0 20v-2M4 12H2m20 0h-2M5.6 5.6 4.2 4.2m15.6 15.6-1.4-1.4m0-12.8 1.4-1.4M4.2 19.8l1.4-1.4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg>
+              <svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 4V2m0 20v-2M4 12H2m20 0h-2M5.6 5.6 4.2 4.2m15.6 15.6-1.4-1.4m0-12.8 1.4-1.4M4.2 19.8l1.4-1.4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg>
             ) : (
-              <svg viewBox="0 0 24 24" width="17" height="17"><path d="M20.4 14.5A8.5 8.5 0 0 1 9.5 3.6a8.5 8.5 0 1 0 10.9 10.9z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /></svg>
+              <svg viewBox="0 0 24 24" width="20" height="20"><path d="M20.4 14.5A8.5 8.5 0 0 1 9.5 3.6a8.5 8.5 0 1 0 10.9 10.9z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /></svg>
             )}
-          </button>
+            </button>
+            <button type="button" className={`bar-btn bar-settings${showSettings ? ' active' : ''}`} onClick={() => setShowSettings((v) => !v)} aria-label={t('settings')} title={t('settings')}>
+              <svg viewBox="0 0 24 24" width="20" height="20"><path d="M10.3 3.6a2 2 0 0 1 3.4 0l.6 1a2 2 0 0 0 2.1.9l1.1-.2a2 2 0 0 1 2.3 2.3l-.2 1.1a2 2 0 0 0 .9 2.1l1 .6a2 2 0 0 1 0 3.4l-1 .6a2 2 0 0 0-.9 2.1l.2 1.1a2 2 0 0 1-2.3 2.3l-1.1-.2a2 2 0 0 0-2.1.9l-.6 1a2 2 0 0 1-3.4 0l-.6-1a2 2 0 0 0-2.1-.9l-1.1.2a2 2 0 0 1-2.3-2.3l.2-1.1a2 2 0 0 0-.9-2.1l-1-.6a2 2 0 0 1 0-3.4l1-.6a2 2 0 0 0 .9-2.1l-.2-1.1A2 2 0 0 1 6.5 5.3l1.1.2a2 2 0 0 0 2.1-.9z" fill="none" stroke="currentColor" strokeWidth="1.6" /><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -632,22 +615,33 @@ export default function App() {
         </main>
       ) : (
       <main>
-        <Hero compact={items.length > 0} />
-
         <section className="workbench">
+          <input
+            ref={pickerRef}
+            type="file"
+            multiple
+            hidden
+            accept={`${ACCEPT},.zip`}
+            onChange={(e) => {
+              addFiles(Array.from(e.target.files ?? []));
+              e.target.value = '';
+            }}
+          />
           {presetTask && (
-            <div className="banner info task-banner" role="status">
+            <div className="banner task-banner" role="status">
               <div>
                 <b>{t('taskChosen', { name: taskName(presetTask, t) })}</b>
                 <span>{t(`taskWait_${presetTask.run}`, { kind: t(KIND_NAME[presetTask.kind]) })}</span>
               </div>
               {presetTask.run === 'batch' && mergeable > 1 && (
-                <button className="btn btn-accent btn-sm" onClick={() => { void mergeAll(); setPreset(null); }} disabled={merging}>{t('mergePdf')}</button>
+                <button type="button" className="btn btn-accent" onClick={() => { void mergeAll(); setPreset(null); }} disabled={merging}>{t('mergePdf')}</button>
               )}
-              <button className="btn btn-ghost btn-sm" onClick={() => setPreset(null)}>{t('cancel')}</button>
+              <button type="button" className="btn btn-ghost" onClick={() => setPreset(null)}>{t('cancel')}</button>
             </div>
           )}
-          <DropZone onFiles={addFiles} compact={items.length > 0} onNewNote={() => addNote()} />
+          <Hero compact={items.length > 0}>
+            <DropZone onFiles={addFiles} onBrowse={() => browse()} compact={items.length > 0} onNewNote={() => addNote()} />
+          </Hero>
           {items.length === 0 && (
             <>
               <RecentProjects onOpen={openProject} onAll={showProjects} />
@@ -656,7 +650,7 @@ export default function App() {
           )}
 
           {engine === 'loading' && (
-            <div className="banner info engine-banner">
+            <div className="banner engine-banner">
               <span className="spinner" aria-hidden="true" />
               <div className="engine-dl">
                 <span>{t('engineLoading')}</span>
@@ -675,84 +669,65 @@ export default function App() {
           )}
           {engine === 'error' && <div className="banner danger">{t('engineError')}</div>}
           {skipped && <div className="banner warn">{t('unsupported', { names: skipped })}</div>}
-          {hasVideo && <div className="banner note">{t('warnVideo')}</div>}
 
           {items.length > 0 && (
-            <>
-              <div className="batch-bar">
-                <div className="bb-info">
-                  <span className="bb-count">
-                    {t('filesSummary', { n: String(items.length), size: formatBytes(totalSize) })}
-                  </span>
-                  {(doneCount > 0 || activeCount > 0) && (
-                    <span className="bb-progress-wrap">
-                      <span className="bb-progress">
-                        <span className="bb-bar" style={{ width: `${Math.round(overall * 100)}%` }} />
+            <section className="fl" aria-labelledby="fl-title">
+              <div className="fl-head">
+                <div className="fl-say">
+                  <h1 id="fl-title">{t('filesCount', { n: String(items.length) })}</h1>
+                  <p>
+                    {[
+                      doneCount > 0 && t('countDone', { n: String(doneCount) }),
+                      activeCount > 0 && t('countWorking', { n: String(activeCount) }),
+                      pending > 0 && t('countWaiting', { n: String(pending) }),
+                      formatBytes(totalSize),
+                    ].filter(Boolean).join(' · ')}
+                    {convertedChange && converted.length > 1 && (
+                      <span className={`fl-saved sc-${convertedChange.dir}`}>
+                        {t('batchResult', { n: String(converted.length), before: formatBytes(convertedIn), after: formatBytes(convertedOut) })}{' '}
+                        <b>{convertedChange.dir === 'same' ? t('sizeSame') : convertedChange.dir === 'smaller' ? t('sizeSmaller', { pct: String(convertedChange.savedPct) }) : t('sizeLarger', { pct: String(-convertedChange.savedPct) })}</b>
                       </span>
-                      <span className="bb-done">
-                        {t('progressSummary', { done: String(doneCount), total: String(items.length) })}
-                      </span>
-                    </span>
-                  )}
+                    )}
+                  </p>
                 </div>
-                {items.length > 1 && (
-                  <div className="bb-viz">
-                    <StackBar
-                      label={t('listByKind')}
-                      segments={KINDS.map((k, i) => ({ key: k.kind, label: t(k.nameKey), color: k.color, value: kindBytes[i].value }))}
-                    >
-                      {convertedChange && converted.length > 1 && (
-                        <li className={`stack-note sc-${convertedChange.dir}`}>
-                          {t('batchResult', { n: String(converted.length), before: formatBytes(convertedIn), after: formatBytes(convertedOut) })}{' '}
-                          <b>{convertedChange.dir === 'same' ? t('sizeSame') : convertedChange.dir === 'smaller' ? t('sizeSmaller', { pct: String(convertedChange.savedPct) }) : t('sizeLarger', { pct: String(-convertedChange.savedPct) })}</b>
-                        </li>
-                      )}
-                    </StackBar>
-                  </div>
-                )}
-                <div className="bb-actions">
-                  <button className="btn btn-accent" onClick={convertAll} disabled={pending === 0}>
-                    {t('convertAll')}
-                  </button>
+                <div className="fl-actions">
+                  <button type="button" className="btn btn-ghost" onClick={() => openAsProject(items)} title={t('projectFromAllTip')}>{t('projectFromAll')}</button>
                   {mergeable > 1 && (
-                    <button className="btn btn-ghost" onClick={() => void mergeAll()} disabled={merging} title={t('mergePdfTip')}>
+                    <button type="button" className="btn btn-ghost" onClick={() => void mergeAll()} disabled={merging} title={t('mergePdfTip')}>
                       {merging ? t('processing') : t('mergePdf')}
                     </button>
                   )}
-                  {items.length > 1 && (
-                    <button className="btn btn-ghost" onClick={() => openAsProject(items)} title={t('projectFromAllTip')}>{t('projectFromAll')}</button>
-                  )}
                   {doneCount > 1 && (
-                    <button className="btn btn-ghost" onClick={downloadAll}>
-                      {t('downloadAll')}
-                    </button>
+                    <button type="button" className={`btn ${pending === 0 ? 'btn-accent' : 'btn-ghost'}`} onClick={downloadAll}>{t('downloadAll')}</button>
                   )}
-                  <button className="btn btn-ghost" onClick={clearAll}>
-                    {t('clearAll')}
-                  </button>
+                  {items.length > 1 && pending > 0 && (
+                    <button type="button" className="btn btn-accent" onClick={convertAll}>{t('convertAll')}</button>
+                  )}
+                  <button type="button" className="btn btn-quiet" onClick={clearAll}>{t('clearAll')}</button>
                 </div>
+                {activeCount > 0 && <span className="fl-line" style={{ width: `${Math.round(overall * 100)}%` }} />}
               </div>
-              <div className="file-list">
-                {items.map((item) => (
-                  <FileCard
-                    key={item.id}
-                    item={item}
-                    settings={settings}
-                    onOption={setOption}
-                    onResetOptions={resetOptions}
-                    onTask={runTask}
-                    onTarget={changeTarget}
-                    onQuality={(id, quality) => patch(id, { quality })}
-                    onConvert={schedule}
-                    onRemove={remove}
-                    onEdit={setEditingId}
-                    onToProject={(it) => openAsProject([it])}
-                    onUnlock={setPwFor}
-                    onQr={(text) => setQrOpen(text)}
-                  />
-                ))}
-              </div>
-            </>
+              {items.map((item) => (
+                <FileCard
+                  key={item.id}
+                  item={item}
+                  settings={settings}
+                  onOption={setOption}
+                  onResetOptions={resetOptions}
+                  onTask={runTask}
+                  onTarget={changeTarget}
+                  onQuality={(id, quality) => patch(id, { quality })}
+                  onConvert={schedule}
+                  onRemove={remove}
+                  onEdit={setEditingId}
+                  onToProject={(it) => openAsProject([it])}
+                  onUnlock={setPwFor}
+                  onQr={(text) => setQrOpen(text)}
+                  alone={items.length === 1}
+                />
+              ))}
+              {hasVideo && <p className="fl-foot">{t('warnVideo')}</p>}
+            </section>
           )}
         </section>
       </main>
@@ -775,7 +750,7 @@ export default function App() {
       )}
 
       {startDialog}
-      {notice && createPortal(<div className="banner info st-note" role="status">{notice}</div>, document.body)}
+      {notice && createPortal(<div className="banner st-note" role="status">{notice}</div>, document.body)}
 
       {qrOpen != null && (
         <QrTool initialDecoded={qrOpen || null} onAddImage={(f) => addFiles([f])} onClose={() => setQrOpen(null)} />

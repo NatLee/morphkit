@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useI18n } from '../i18n';
+import { BrandMark } from './BrandMark';
 
 /** Chrome's install event (not yet in lib.dom) */
 type BipEvent = Event & {
@@ -68,16 +69,7 @@ export function InstallPrompt() {
   return (
     <div className="install-card" role="dialog" aria-label={t('installTitle')}>
       <span className="install-icon" aria-hidden="true">
-        <svg viewBox="0 0 32 32">
-          <defs>
-            <linearGradient id="ip-g" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stopColor="var(--accent)" />
-              <stop offset="1" stopColor="var(--paint-red)" />
-            </linearGradient>
-          </defs>
-          <path d="M6 1h20l5 5v20l-5 5H6l-5-5V6z" fill="var(--mark-bg)" />
-          <path d="M10 21V11l6 6 6-6v10" stroke="url(#ip-g)" strokeWidth="2.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
+        <BrandMark />
       </span>
       <div className="install-text">
         <strong>{t('installTitle')}</strong>

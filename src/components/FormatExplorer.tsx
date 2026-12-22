@@ -1,9 +1,9 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { useI18n } from '../i18n';
-import { formatLabel, KINDS, type DocType, type Kind } from '../lib/formats';
+import { formatLabel, KINDS, lineColor, type DocType, type Kind } from '../lib/formats';
 import { KIND_ICONS } from '../lib/kindIcons';
 import {
-  allOutputs, describeKey, DOC_TYPES, formatRows, inputsOf, needsFor, optionsFor, outputsOf, searchFormats, tasksFor,
+  allOutputs, branchesOf, describeKey, DOC_TYPES, formatRows, inputsOf, needsFor, optionsFor, outputsOf, ownLine, searchFormats, tasksFor,
   type FormatHit,
 } from '../lib/formatMap';
 import { formatTask, taskById, taskName, type Task } from '../lib/tasks';
@@ -11,11 +11,11 @@ import { formatTask, taskById, taskName, type Task } from '../lib/tasks';
 interface Props {
   /** the task (or format pick) chosen and waiting for files */
   chosen: string | null;
-  /** choose a task / a format, or take the choice back (App's pickTask toggles) */
+  /** a task or a format was picked: the app asks for the files */
   onPick: (task: Task) => void;
 }
 
-/** Per kind: its signal colour and name key (lib/formats KINDS), the editor line under the panel. */
+/** Per kind: its colour and name key (lib/formats KINDS), and what its editor can do. */
 const KIND_COLOR = Object.fromEntries(KINDS.map((k) => [k.kind, k.color])) as Record<Kind, string>;
 const KIND_NAME = Object.fromEntries(KINDS.map((k) => [k.kind, k.nameKey])) as Record<Kind, string>;
 const EDIT_KEY: Record<Kind, string> = { image: 'mxEditImage', audio: 'mxEditAudio', video: 'mxEditVideo', pdf: 'mxEditPdf', doc: 'mxEditDoc' };
@@ -30,11 +30,11 @@ function savedKind(): Kind {
 }
 
 /**
- * Home page: "I have a ___ file and want to…". Pick the kind of file you have and see, in one place,
- * the jobs people do with it, every format it can become, what each conversion lets you adjust and
- * what it needs; one click sets it up for the files you drop next. The "all formats" view is the
- * whole map at once (rows = what you have, columns = what it becomes). Everything comes from
- * lib/formatMap, which reads the converter's own registries.
+ * Home page: "I have a ___ file and want…", drawn as a route map. The kind you have is the line you
+ * start on; every format it can become is a station — on the same line, or on another one after a
+ * change. Pick a station to read what it is good for and to choose the files; the usual jobs are one
+ * click below. "All formats" is the whole map as a table. Everything comes from lib/formatMap, which
+ * reads the converter's own registries.
  */
 export function FormatExplorer({ chosen, onPick }: Props) {
   const { t } = useI18n();
@@ -68,7 +68,6 @@ export function FormatExplorer({ chosen, onPick }: Props) {
   const kindName = (k: Kind) => t(KIND_NAME[k]);
   const rowName = (k: Kind, d?: DocType) => (k === 'doc' && d ? t(`docSub_${d}`) : kindName(k));
   const hits = searchFormats(query, (task) => `${name(task)} ${t(`task_${task.id}_d`)}`);
-  const qr = taskById('qr');
 
   const pickHit = (h: FormatHit) => {
     setQuery('');
@@ -80,14 +79,10 @@ export function FormatExplorer({ chosen, onPick }: Props) {
     }
   };
 
-  const outs = outputsOf(kind, doc);
-  const ins = inputsOf(kind, kind === 'doc' ? doc : undefined);
-  const pick = formatTask(kind, out);
-  const picked = chosen === pick.id;
-  const needs = needsFor(kind, out);
+  const own = ownLine(kind, doc);
   const opts = optionsFor(kind, out);
-  const related = tasksFor(kind, out);
-  const what = kind === 'doc' ? t(`docSub_${doc}`) : kindName(kind);
+  const what = rowName(kind, doc);
+  const mapOn = view === 'kind' && !query.trim();
 
   return (
     <section className="fx" aria-labelledby="fx-title">
@@ -95,23 +90,19 @@ export function FormatExplorer({ chosen, onPick }: Props) {
         <h2 id="fx-title">{t('fxBefore')}</h2>
         <div className="fx-kinds" role="group" aria-label={t('fxKindLabel')}>
           {KINDS.map((k) => {
-            const on = view === 'kind' && !query && k.kind === kind;
+            const on = mapOn && k.kind === kind;
             return (
               <button key={k.kind} type="button" className={`fx-kind${on ? ' on' : ''}`} aria-pressed={on} style={{ '--c': k.color } as CSSProperties} onClick={() => { setQuery(''); show(k.kind); }}>
-                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d={KIND_ICONS[k.kind]} fill="currentColor" /></svg>
+                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d={KIND_ICONS[k.kind]} fill="currentColor" fillRule="evenodd" /></svg>
                 {t(k.nameKey)}
               </button>
             );
           })}
         </div>
         <span className="fx-after">{t('fxAfter')}</span>
-      </div>
-
-      <div className="fx-tools">
-        <input type="search" className="fx-search" value={query} placeholder={t('fxSearch')} aria-label={t('fxSearchLabel')} onChange={(e) => setQuery(e.target.value)} />
-        <div className="fx-view" role="group" aria-label={t('fxViewLabel')}>
-          <button type="button" className={view === 'kind' ? 'on' : ''} aria-pressed={view === 'kind'} onClick={() => setView('kind')}>{t('fxByKind')}</button>
-          <button type="button" className={view === 'all' ? 'on' : ''} aria-pressed={view === 'all'} onClick={() => { setQuery(''); setView('all'); }}>{t('fxAll')}</button>
+        <div className="fx-find">
+          <input type="search" className="fx-search" value={query} placeholder={t('fxSearch')} aria-label={t('fxSearchLabel')} onChange={(e) => setQuery(e.target.value)} />
+          <button type="button" className="link-btn" aria-pressed={view === 'all'} onClick={() => { setQuery(''); setView((v) => (v === 'all' ? 'kind' : 'all')); }}>{t(view === 'all' ? 'fxByKind' : 'fxAll')}</button>
         </div>
       </div>
 
@@ -120,7 +111,7 @@ export function FormatExplorer({ chosen, onPick }: Props) {
           <ul className="fx-hits">
             {hits.map((h, i) => (
               <li key={i}>
-                <button type="button" onClick={() => pickHit(h)}>
+                <button type="button" style={{ '--c': h.type === 'task' ? (h.task.kind === 'other' ? 'var(--ink)' : KIND_COLOR[h.task.kind]) : KIND_COLOR[h.kind] } as CSSProperties} onClick={() => pickHit(h)}>
                   <small>{t(`fxHit_${h.type}`)}</small>
                   {h.type === 'task' ? (
                     <span><b>{name(h.task)}</b> · {t(`task_${h.task.id}_d`)}</span>
@@ -139,7 +130,7 @@ export function FormatExplorer({ chosen, onPick }: Props) {
       ) : view === 'all' ? (
         <Overview onCell={(k, d, o) => show(k, { doc: d, out: o })} rowName={rowName} />
       ) : (
-        <div className="fx-kindview" style={{ '--c': KIND_COLOR[kind] } as CSSProperties}>
+        <>
           {kind === 'doc' && (
             <div className="fx-subs" role="group" aria-label={t('fxDocLabel')}>
               {DOC_TYPES.map((d) => (
@@ -147,72 +138,49 @@ export function FormatExplorer({ chosen, onPick }: Props) {
               ))}
             </div>
           )}
-          <p className="fx-ins">
-            <span>{t('fxOpens')}</span>
-            {ins.map((f) => <span key={f} className={`chip${hit === f ? ' hit' : ''}`}>{formatLabel(f)}</span>)}
-          </p>
 
           <div className="fx-body">
-            <div className="fx-col">
-              <h3>{t('fxTasks')}</h3>
-              {tasksFor(kind, undefined, kind === 'doc' ? doc : undefined).map((task) => (
-                <button key={task.id} type="button" className={`fx-task${chosen === task.id ? ' on' : ''}`} aria-pressed={chosen === task.id} title={t(`task_${task.id}_d`)} onClick={() => onPick(task)}>
-                  <b>{name(task)}</b>
-                  <em>{t(`taskRun_${task.run}`)}</em>
-                  <span>{t(`task_${task.id}_d`)}</span>
-                </button>
+            <div className="rm" role="group" aria-label={t('fxOuts')} style={{ '--from': lineColor(own) } as CSSProperties}>
+              {branchesOf(kind, doc).map((b, i) => (
+                <div key={b.line} className={`rm-branch${b.line === own ? ' rm-own' : ''}${i === 0 ? ' rm-first' : ''}`} style={{ '--c': lineColor(b.line) } as CSSProperties}>
+                  <span className="rm-turn" aria-hidden="true" />
+                  <b className="rm-name">{t(b.line === own ? `rtStay_${b.line}` : kind === 'video' && b.line === 'audio' ? 'rtSoundOnly' : `rtTo_${b.line}`)}</b>
+                  <div className="rm-stops">
+                    {b.outputs.map((f) => (
+                      <button key={f} type="button" className={`rm-stop${f === out ? ' on' : ''}`} aria-pressed={f === out} onClick={() => setOut(f)}>
+                        <b>{formatLabel(f)}</b>
+                        {/* a line of its own says what kind of change it is; the station only what the format is good for */}
+                        <span>{t(b.outputs.length > 1 ? `fmt_${f}` : describeKey(kind, f), { fmt: formatLabel(f) })}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
               ))}
             </div>
 
-            <div className="fx-col">
-              <h3>{t('fxOuts')}</h3>
-              <div className="fx-outs" role="group" aria-label={t('fxOuts')}>
-                {outs.map((f) => {
-                  const n = needsFor(kind, f);
-                  return (
-                    <button key={f} type="button" className={`fx-out${f === out ? ' on' : ''}${chosen === formatTask(kind, f).id ? ' set' : ''}`} aria-pressed={f === out} onClick={() => setOut(f)}>
-                      <b>{formatLabel(f)}</b>
-                      <span>{t(describeKey(kind, f), { fmt: formatLabel(f) })}</span>
-                      {(n === 'engine' || n === 'ocr') && <i className={`fx-need nd-${n}`} title={t(`needs_${n}`)} />}
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="fx-detail" aria-live="polite">
-                <h4>{what} → {formatLabel(out)}</h4>
-                <p>{t(describeKey(kind, out), { fmt: formatLabel(out) })}</p>
-                <p className="fx-needs">{(needs === 'engine' || needs === 'ocr') && <i className={`fx-need nd-${needs}`} aria-hidden="true" />}{t(`needs_${needs}`)}</p>
-                <p className="fx-lbl">{t('fxOptions')}</p>
-                <div className="fx-chips">
-                  {opts.length ? opts.map((k) => <span key={k} className="fx-opt">{t(k)}</span>) : <span className="fx-quiet">{t('fxNoOptions')}</span>}
-                </div>
-                {related.length > 0 && (
-                  <>
-                    <p className="fx-lbl">{t('fxRelated')}</p>
-                    <div className="fx-chips">
-                      {related.map((task) => (
-                        <button key={task.id} type="button" className={`fx-opt${chosen === task.id ? ' on' : ''}`} aria-pressed={chosen === task.id} onClick={() => onPick(task)}>{name(task)}</button>
-                      ))}
-                    </div>
-                  </>
-                )}
-                <button type="button" className={`btn ${picked ? 'btn-ghost' : 'btn-accent'} fx-go`} aria-pressed={picked} onClick={() => onPick(pick)}>
-                  {t(picked ? 'fxUnset' : 'fxSet', { kind: what, fmt: formatLabel(out) })}
-                </button>
-              </div>
+            <div className="fx-detail" aria-live="polite">
+              <h3>{what} → {formatLabel(out)}</h3>
+              <p>{t(describeKey(kind, out), { fmt: formatLabel(out) })}</p>
+              <p>{opts.length ? t('fxOptions', { list: opts.map((k) => t(k)).join(t('listSep')) }) : t('fxNoOptions')}</p>
+              <p className="fx-needs">{t(`needs_${needsFor(kind, out)}`)}</p>
+              <button type="button" className="btn btn-accent btn-lg" onClick={() => onPick(formatTask(kind, out))}>{t('fxGo')}</button>
             </div>
           </div>
 
-          <p className="fx-foot">
-            <span>{t(EDIT_KEY[kind])}</span>
-            {qr && <button type="button" className="fx-tool" onClick={() => onPick(qr)}>{t('fxTools')}: {name(qr)}</button>}
+          <div className="fx-tasks" role="group" aria-label={t('fxTasks')}>
+            <b>{t('fxTasks')}</b>
+            {tasksFor(kind, undefined, kind === 'doc' ? doc : undefined).map((task) => (
+              <button key={task.id} type="button" className={`btn btn-ghost fx-task${chosen === task.id ? ' on' : ''}`} title={t(`task_${task.id}_d`)} onClick={() => onPick(task)}>{name(task)}</button>
+            ))}
+          </div>
+
+          <p className="fx-ins">
+            {t('fxOpens')}{' '}
+            {inputsOf(kind, kind === 'doc' ? doc : undefined).map((f) => <span key={f} className={hit === f ? 'hit' : undefined}>{formatLabel(f)} </span>)}
+            <br />{t(EDIT_KEY[kind])}
           </p>
-        </div>
+        </>
       )}
-      <p className="fx-legend">
-        <span><i className="fx-need nd-engine" />{t('needs_engine')}</span>
-        <span><i className="fx-need nd-ocr" />{t('needs_ocr')}</span>
-      </p>
     </section>
   );
 }

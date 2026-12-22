@@ -3,10 +3,10 @@
 > On-demand map for AI sessions. Read this INSTEAD of re-reading the source files for
 > orientation; grep the names below to jump precisely. If structure changed since this
 > was written, trust the code and update this file. Covers: `App.tsx`, `Hero`, `DropZone`,
-> `FileCard`, `SizeViz`, `FormatExplorer`, `RecentProjects`, `SettingsPanel`, `SettingControl`, `DualRange`, `Overlay`, `ConfirmDialog`, `FramePicker`, `InfoTip`,
+> `FileCard`, `RouteLine`, `BrandMark`, `SizeViz`, `FormatExplorer`, `RecentProjects`, `SettingsPanel`, `SettingControl`, `DualRange`, `Overlay`, `ConfirmDialog`, `FramePicker`, `InfoTip`,
 > `InstallPrompt`.
 
-## App.tsx (781 lines) — owns ALL convert-mode state
+## App.tsx (871 lines) — owns ALL convert-mode state
 
 **State**: `items: Item[]` · `engine: 'idle'|'loading'|'ready'|'error'` · `engineDl {received,total}` ·
 `skipped` (rejected names, 6s auto-clear) · `settings` (persisted via saveSettings) · `showSettings` ·
@@ -18,15 +18,15 @@ Local `useTheme()` hook: 3-state `pref` auto|light|dark (cycled by `toggle`; per
 LIVE via a matchMedia listener; `applyTheme` writes `dataset.theme` + the `theme-color` meta.
 
 **Functions** (greppable): `acquireSlot`/`releaseSlot` · `updateSettings` · `patch(id, partial)` ·
-`addFiles` (detectKind → defaultTarget → extractMeta per file; a convert `preset` is applied to every file it fits via `applyTask`, an editor preset opens the first fitting file, and the preset clears unless it is a batch task) · `pickTask` (tool → QR at once; else toggles `preset`) · `runTask(id, taskId)` (card suggestion: convert → `applyTask` + `staleResult`; editor → `openEditorFor`, a locked PDF asks for its password first) · `setOption`/`resetOptions` (per-file overrides, invariant 33) · `runConvert(id)` (item state around `convertFile` from lib/convertFile, which picks the pipeline; `multi` results are named .zip) · `changeTarget` (no-op when unchanged — re-tapping the active phone chip keeps the result; else drops `outUrl`) · `schedule(id)` (images run immediately EXCEPT image→pdf; a/v + pdf
-queue through semaphore) · `addNote(text)` (Ctrl+V plain text or the DropZone `.dz-note` link → note-N.md doc item, editor opens) ·
+`addFiles` (detectKind → defaultTarget → extractMeta per file; a convert `preset` is applied to every file it fits via `applyTask`, an editor preset opens the first fitting file, and the preset clears unless it is a batch task) · `browse(kind?)` (opens the ONE file picker, `pickerRef`, limited to a kind with `acceptOf`) · `pickTask` (tool → QR at once; else keeps the task as `preset` AND opens the picker for its kind) · `runTask(id, taskId)` (card suggestion: convert → `applyTask` + `staleResult`; editor → `openEditorFor`, a locked PDF asks for its password first) · `setOption`/`resetOptions` (per-file overrides, invariant 33) · `runConvert(id)` (item state around `convertFile` from lib/convertFile, which picks the pipeline; `multi` results are named .zip) · `changeTarget` (no-op when unchanged — re-tapping the active phone chip keeps the result; else drops `outUrl`) · `schedule(id)` (images run immediately EXCEPT image→pdf; a/v + pdf
+queue through semaphore) · `addNote(text)` (Ctrl+V plain text or the DropZone "write a note" button → note-N.md doc item, editor opens) ·
 `qrOpen` state (null closed / '' maker / text reader) renders `<QrTool>` (its .qr-overlay sits at z90 ≤640 so the z95 tab bar stays usable and the QR tab
-toggles it closed; sticky head + .qr-foot close as fallbacks) · topbar `.qr-btn` + the home task `qr` + FileCard chip open it (phones have no QR tab any more; the sheet closes with its own buttons or any tab) ·
-`mergeAll` + `merging` state (batch bar `mergePdf`: every pdf+image item → one PDF download,
+toggles it closed; sticky head + .qr-foot close as fallbacks) · the top bar's QR button (first `.bar-btn`) + a search hit on the home panel + the FileCard tag open it ·
+`mergeAll` + `merging` state (list head `mergePdf`: every pdf+image item → one PDF download,
 shown when `mergeable` > 1) · `convertAll` · `remove`/`clearAll` (only drop items — `useBlobUrlOwner` revokes `outUrl` + `meta.preview` after commit) ·
 `downloadAll` (fflate zipSync → morphkit.zip) · `isGifItem` (routes gif/apng to GifEditor) ·
-`openProject(id)` (localStorage `'morphkit-project'` → `<Studio enterProjectId>`; shared by "open as project" and the home "Continue" strip) · `showProjects()` (the list) · `startProject(files)` + `startDialog` = `useStartFromFiles` (components/StartFromFiles: the card button,
-the batch bar button for several files, and backup ZIPs dropped on the home page) ·
+`openAsProject(items)` (card menu, list head) · `openProject(id)` (localStorage `'morphkit-project'` → `<Studio enterProjectId>`; shared by "open as project" and the home "Continue" strip) · `showProjects()` (the list) · `startProject(files)` + `startDialog` = `useStartFromFiles` (components/StartFromFiles: the card button,
+the list head button for all files, and backup ZIPs dropped on the home page) ·
 `saveMediaEdit`/`saveEditedImage`/`saveEditedGif`/`saveEditedPdf`/`saveEditedDoc` (doc = replace file, status ready) (gif + pdf saves mark the item done immediately —
 the edited file IS the deliverable; pdf save also clears `pdfPassword`). `unlockPdf(id, pw)` verifies with
 pdf.js then patches `pdfPassword` + re-probes meta; `pwFor` state renders `<PdfPasswordModal>` (opened by
@@ -39,22 +39,20 @@ Effects: window `paste` (skipped while editor/drawer open), `keydown` Escape clo
 **JSX shell**:
 ```
 div.app (+ .studio-mode)
-  header.topbar
-    div.brand > span.brand-mark + span.brand-name
+  header.topbar > div.topbar-in
+    div.brand > <BrandMark/> + name
     nav.mode-nav > button×2 (navHome | navProjects + span.mode-nav-n = `projectCount`, read from idb at mount and reported by <Studio onProjectCount>)
-    div.topbar-actions > button.theme-toggle.qr-btn (QR tool) + div.lang-switch(×3 buttons) + button.theme-toggle(gear=settings) + button.theme-toggle(auto half-circle/sun/moon cycle)
-  main → <Studio/>  |  <Hero compact={items.length>0}/> + section.workbench
+    div.topbar-actions > button.bar-btn (QR) + select.bar-lang + button.bar-btn (theme: auto/sun/moon cycle) + button.bar-btn.bar-settings
+  main → <Studio/>  |  section.workbench
     section.workbench
-      (inside div.batch-bar, when the list has more than one file) div.bb-viz > <StackBar> of the list by kind (`KINDS` from lib/formats,
-        `kindBytes`) + li.stack-note = what the finished conversions did to the total (`converted*`; editor saves excluded)
-      div.banner.info.task-banner (preset chosen: name + what to add; batch → mergePdf button; cancel)
-      <DropZone onFiles=addFiles compact={items.length>0}/>
+      input[type=file hidden] (the only picker of the page; `browse` sets its `accept`)
+      div.banner.task-banner (preset chosen: name + what to add; batch → mergePdf button; cancel)
+      <Hero compact={items.length>0}> <DropZone onFiles=addFiles onBrowse compact/> </Hero>
       <RecentProjects onOpen={openProject} onAll/> + <FormatExplorer chosen={preset} onPick={pickTask}/>   (only while the list is empty)
-      div.banner.info.engine-banner (loading: .spinner + .engine-dl > .fc-progress > .fc-bar + .fc-pct)
-      div.banner.danger|warn|note (engine error / skipped / hasVideo)
-      div.batch-bar > div.bb-info (.bb-count, .bb-progress-wrap > .bb-progress > .bb-bar, .bb-done)
-                    + div.bb-actions (convertAll btn-accent · mergePdf (when mergeable > 1) · downloadAll (when more than one is done) · clearAll)
-      div.file-list > <FileCard/>×n
+      div.banner.engine-banner (loading: .spinner + .engine-dl > .fc-progress > .fc-bar + .fc-pct) · div.banner.danger|warn (engine error / skipped)
+      section.fl > div.fl-head (.fl-say: h1 count + counts and what the finished conversions did to the total, editor saves excluded · .fl-actions: open as project ·
+        mergePdf (when mergeable > 1) · downloadAll (when more than one is done) · convertAll · clearAll · .fl-line = overall progress)
+        + <FileCard/>×n + p.fl-foot (video note)
   {editingItem && (<GifEditor>|<ImageEditor>|<PdfEditor>|<SheetEditor>|<DocEditor>|<MediaEditor>)}   ← portaled to body
   {ocrAsk && <ConfirmDialog tone=accent/>}   (OCR download question)
   {pwFor && <PdfPasswordModal/>}
@@ -62,7 +60,7 @@ div.app (+ .studio-mode)
   div.drawer-overlay > aside.drawer > .drawer-head + div.drawer-lang (language buttons — shown ≤640 only, where the top bar hides its own) + <SettingsPanel/>   (showSettings)
   <InstallPrompt/>   (PWA add-to-home-screen card, self-hiding)
   nav.m-tabbar > button×3 home/projects/settings (phone-only bottom tabs, hidden >640 via CSS;
-    mirrors the topbar nav + settings drawer — topbar .mode-nav hides ≤640;
+    mirrors the topbar nav + settings drawer — .mode-nav, .bar-lang and .bar-settings hide ≤640;
     PORTALED to <body>: .app is a stacking context (z-index:1), so the bar's z95 was trapped
     under body-portaled overlays like the QR sheet — z comparisons must happen at body level.
     TABS ARE MUTUALLY EXCLUSIVE: every tab closes the other surfaces (setQrOpen(null) +
@@ -75,46 +73,42 @@ PWA: `applyTheme` (useTheme) syncs the `theme-color` meta; the index.html inline
 first-paint value (stored pref, else OS); `main.tsx` registers `public/sw.js` PROD-only (invariant 30).
 
 **i18n keys**: backLabel settings themeAuto themeLight themeDark engineLoading engineError unsupported{names}
-warnVideo filesSummary{n,size} progressSummary{done,total} convertAll downloadAll clearAll close
+warnVideo filesCount{n} countDone/countWorking/countWaiting{n} batchResult{n,before,after} convertAll downloadAll clearAll close
 tabConvert tabSettings (tab bar) · installTitle installBody installBtn installLater installIosHint
 (InstallPrompt).
 
-## FileCard.tsx (412)
+## FileCard.tsx (314) + RouteLine.tsx (34)
 
-`KIND_ICONS` (lib/kindIcons, shared) has 5 kinds (doc = page-with-lines); `EDIT_ICONS.pdf`; `kindKey` picks
-kindImage/kindAudio/kindVideo/kindPdf/kindDoc. `.fc-qr` chip (meta.qr) opens the QR tool via `onQr`. Doc rows: words chip (`docWordsN`), details `docWords`/`docChars`/`docLines`/`docSheets`; target lists come from `outputsFor(item.kind, item.file)` (docs vary by sub-type); "Open as project" is a visible button for every file `projectTypeFor` knows. PDF rows: pages chip (`pdfPagesN`) instead of W×H; details add
+One row of the list: what it is | the journey | how it went | what to do. `lineOfFile` (lib/formats) gives the row its colour (`--c`).
+`<RouteLine from to state progress label>` draws the conversion: a round station in the source's colour, a rail that fills (`--p`), and the station of the result —
+round on the same line, SQUARE (`.rt-change`) when it changes to another. `ROUTE_STATE` maps `Item.status` to its state; running = `role=progressbar`, else `role=img`.
+
+`KIND_ICONS` (lib/kindIcons, shared) has 5 kinds (doc = page-with-lines); `kindKey` picks
+kindImage/kindAudio/kindVideo/kindPdf/kindDoc. `.fc-qr` tag (meta.qr) opens the QR tool via `onQr`. Doc rows: words chip (`docWordsN`), details `docWords`/`docChars`/`docLines`/`docSheets`; target lists come from `outputsFor(item.kind, item.file)` (docs vary by sub-type); "Open as project" is the first entry of the ⋯ menu for every file `projectTypeFor` knows (and a button in the list head for all of them). PDF rows: pages chip (`pdfPagesN`) instead of W×H; details add
 `pdfPages`/`pdfPageSize`/`tagTitle`/`pdfAuthor`; quality slider also for pdf→jpeg/webp. PPTX rows: slides chip (`docSlidesN`) + `docSlides` detail. `locked` (encrypted &&
-no `pdfPassword`) swaps convert for a 🔒 `pdfUnlock` button and routes edit to `onUnlock`; `.fc-lock(.open)` chip.
+no `pdfPassword`) swaps convert for the `pdfUnlock` button and routes edit to `onUnlock`; `.fc-tag.warn` says it is locked.
 
 **Own options** (invariant 33): `fields = fieldsFor(kind, target)`, `eff = effectiveSettings(settings, item.opts)`,
-`overrides = activeOverrides(...)`. The row shows "using the defaults" or one chip per override (× sets the default back
-through `onOption(id, key, settings[key])`), an Adjust/Done toggle (`optsOpen`) and "Reset all" from two overrides up;
-the panel renders `<SettingControl>` for each field with `eff`, so `visible`/`disabled` rules follow the FILE's values.
-No row at all when nothing applies (image → ICO).
+`overrides = activeOverrides(...)`. `.fc-overrides` always shows one chip per override (× sets the default back
+through `onOption(id, key, settings[key])`), "Reset all" from two up. The Adjust button (`optsOpen`) opens `.fc-opts`: the suggested jobs, then
+`<SettingControl>` for each field with `eff`, so `visible`/`disabled` rules follow the FILE's values, and the size comparison of a finished conversion.
+A file that is `alone` in the list starts with its options open. Documents get no size verdict: 200 bytes of notes always become a "10000% larger" PDF.
 
 State: `showDetails`, `copied` (1.5s), `optsOpen`. The "⋯" menu is `<MoreMenu>` (components/MoreMenu.tsx, shared with the project cards: its own open state, closes on a pick, pointerdown elsewhere and Escape).
 `copyResult()` fetches outUrl → canvas → ClipboardItem PNG.
-Props: `{item, settings, onOption, onResetOptions, onTask, onTarget, onQuality, onConvert, onRemove, onEdit, onToProject, onUnlock, onQr}`.
+Props: `{item, settings, onOption, onResetOptions, onTask, onTarget, onQuality, onConvert, onRemove, onEdit, onToProject, onUnlock, onQr, alone?}`.
 
 ```
-article.file-card.kind-*.status-*
-  div.fc-main (flex, wraps)
-    div.fc-thumb>img | div.fc-icon>svg
-    div.fc-meta (min-width:180px) > p.fc-name + p.fc-info (.fc-kind .fc-size×n .fc-edited)
-    div.fc-controls > btn fc-edit · btn "open as project" · label.fc-target>select
-      · div.fc-chips (.fc-chips-label + button.fc-chip×n — phone-only target picker; ≤640 CSS hides
-        .fc-target and shows the chips: the native select's popup covered the card's controls)
-      · a|button.btn-accent (download/convert) · btn copy
-      · <MoreMenu> = div.fc-more > button (⋯, aria-haspopup=menu) + div.fc-menu[role=menu] > button[role=menuitem]
-        (file details; ≤640 the menu spans the card: .fc-more goes static, .fc-controls relative)
-      · btn.fc-remove
-  dl.fc-details (grid; 1 col ≤640) > div.fc-detail-row > dt/dd  (+GPS → Google Maps link)
-  div.fc-tasks > .fc-optrow-label + button.fc-task(.active)×≤3   (`suggestionsFor(kind, file)`; click → `onTask(id, taskId)`)
-  div.fc-optrow > .fc-optrow-label + (.fc-opt-default | span.fc-opt-chip×n > button ×) + button.fc-opt-toggle×1–2
-  div.fc-opts.sp-grid > <SettingControl/>×n   (optsOpen)
-  div.fc-quality (image jpeg|webp) > input[range .4–1]
-  <SizeCompare before=file.size after=outSize target=sizeTarget/>   (status done, not `edited`; `sizeTarget` = the file's effective image/video size target when that setting applies)
-  div.fc-progress-row (converting media) > .fc-progress>.fc-bar + .fc-pct
+article.file-card.kind-*.status-*[--c]
+  div.fc-main (grid)
+    div.fc-what > div.fc-thumb>img | div.fc-icon>svg + div.fc-meta (p.fc-name + p.fc-info with .fc-tag×n)
+    div.fc-route > b.fc-from + <RouteLine/> + select.fc-target
+    p.fc-status(.sc-smaller|.sc-larger|.sc-same) > b + verdict + <Meter/>
+    div.fc-controls > convert | download | unlock · edit · adjust · <MoreMenu> (open as project, copy, file details, remove)
+  div.fc-overrides > span.fc-opt-chip×n (+ button ×)
+  div.fc-opts > div.fc-tasks > button.fc-task(.on)×≤3   (`suggestionsFor(kind, file)`; click → `onTask(id, taskId)`)
+    + <SettingControl/>×n + div.fc-quality (image jpeg|webp) + <SizeCompare before after target={sizeTarget}/>
+  dl.fc-details > div.fc-detail-row > dt/dd  (+GPS → Google Maps link)
   p.fc-error (t(item.error ?? 'failed') — ConvertError keys) | p.fc-warn(.danger)
 ```
 
@@ -151,34 +145,27 @@ range input (single) | DualRange (range) + fps select + `.fc-progress` + `.ed-fo
 
 ## Small components
 
-- **Hero.tsx (20)**: prop `compact` (App passes `items.length > 0`) — `.hero(+.hero-compact) >
-  div.hero-fold > div.hero-fold-inner (p.hero-tagline + h1.hero-title>span.hero-accent)`.
-  Compact folds it away (grid-template-rows 1fr→0fr transition on `.hero-fold`). The six feature chips
-  are gone: they looked like buttons and did nothing — the task list below the drop zone replaced them.
-- **SizeViz.tsx (74)**: `SizeCompare {before, after, target?}` → `div.size-compare.sc-{smaller|larger|same}[role=img]` (3-col grid: .sc-label,
-  .sc-track > .sc-bar.sc-before|.sc-after (+ .sc-target tick), .sc-num with the verdict in words) · `StackBar {segments, label, children?}` →
-  `div.stack > div.stack-bar[role=img] > span×n (width = share, --c colour, .muted = hatched) + ul.stack-legend` (children = extra legend items)
+- **BrandMark.tsx (10)**: the mark — round station, line, square station — in the bar's own colours. The favicon (index.html), `scripts/gen-icons.mjs` and the
+  README cover draw the same shape.
+- **Hero.tsx (22)**: the sign. `section.hero(.hero-compact) > div.hero-say (h1.hero-title > span.hero-accent, two lines) + children` (App puts the DropZone in it);
+  compact (files listed) leaves only the children.
+- **SizeViz.tsx (45)**: `SizeCompare {before, after, target?}` → `div.size-compare.sc-{smaller|larger|same}[role=img]` (3-col grid: .sc-label,
+  .sc-track > .sc-bar.sc-before|.sc-after (+ .sc-target tick), .sc-num with the verdict in words)
+
   · `Meter {value, max, tone, label}` → `span.meter.mt-{accent|warn}[role=img] > span`. All sizes go through lib/sizeStats.
-- **FormatExplorer.tsx**: `section.fx > .fx-q (h2#fx-title "I have" + .fx-kinds > button.fx-kind×5 (--c, aria-pressed) + .fx-after)
-  + .fx-tools (input.fx-search + .fx-view by kind | all formats)` then one of: `ul.fx-hits` (search: `searchFormats` — input / output / task;
-  a hit shows that kind, a task hit is also picked) | `.fx-none` | <Overview> (`.fx-table-wrap > table.fx-table`, rows `formatRows`, columns
-  `allOutputs`, a filled cell = `td > button` → that kind + output) | `.fx-kindview[--c]` (`.fx-subs` for documents, `p.fx-ins` chips
-  (.hit = the searched format), `.fx-body > .fx-col` (h3 + button.fx-task×n from `tasksFor`, aria-pressed = chosen) + `.fx-col` (h3 +
-  `.fx-outs > button.fx-out` (.on selected, .set = the waiting format pick, i.fx-need for engine/ocr) + `.fx-detail` (h4 kind → FMT,
-  description, `p.fx-needs`, options = `optionsFor` label keys, related = `tasksFor(kind, out)`, button.fx-go = `onPick(formatTask(...))`,
-  aria-pressed when it is the preset)), `p.fx-foot` (mxEdit<Kind> + QR tool button)) + `p.fx-legend`.
+- **FormatExplorer.tsx (230)**: `section.fx > .fx-q (h2#fx-title "I have" + .fx-kinds > button.fx-kind×5 (--c, aria-pressed) + .fx-after + .fx-find: input.fx-search +
+  link "all formats | by kind")`, then one of: `ul.fx-hits` (search: `searchFormats` — input / output / task; a hit shows that kind, a task hit is also picked) |
+  `.fx-none` | <Overview> (`.fx-all > .fx-table-wrap > table.fx-table`, rows `formatRows`, columns `allOutputs`, a filled cell = `td > button` → that kind + output) |
+  the map: `.fx-subs` for documents, `.fx-body > .rm` (one `.rm-branch` per `branchesOf(kind, doc)` (lib/formatMap): `.rm-turn` + `b.rm-name` + `.rm-stops > button.rm-stop(.on)`
+  = an output) `+ .fx-detail` (what the chosen one does, what can be adjusted, `p.fx-needs`, the yellow button = `onPick(formatTask(...))` → App opens the picker),
+  `.fx-tasks > button.fx-task` (`tasksFor`), `p.fx-ins` (what opens, .hit = the searched format, what can be edited).
   State: kind (localStorage `mk-fx-kind`), doc, out, view, query, hit; `show(kind, {doc, out, hit})`. A preset chosen elsewhere
-  brings its kind into view. Strings: fx…, docSub_<DocType>, fmt_<target> and the kind-specific description keys (`describeKey`),
-  needs_<Needs>, and the format pick's name (`taskName`). ≤760 the kinds scroll sideways and the columns stack; ≤640 the jobs are two columns of names (description = title).
-- **RecentProjects.tsx**: `section.recent > h2 + .recent-list > button.recent-pj[--c]×≤3 (type glyph, name, type · date) + button.recent-all`;
+  brings its kind into view. Strings: fx…, rtStay_/rtTo_<line>, docSub_<DocType>, fmt_<target> and the kind-specific description keys (`describeKey`),
+  needs_<Needs>, and the format pick's name (`taskName`). ≤760 the map runs top to bottom.
+- **RecentProjects.tsx**: `section.recent > h2 + .recent-list > button.recent-pj[--c]×≤3 (.k-tile, name, type · date) + button.link-btn`;
   reads `listProjects()` once per mount (live projects, newest first). Renders nothing without projects.
-  NOTE: `.hero-stage`/`.format-card`/`.fsel`/`.stage-*` CSS still exists but is DEAD — Hero no longer
-  renders the conversion stage (format pickers removed on purpose). Don't style them.
-- **DropZone.tsx (71)**: `div.dropzone(+.over)(+.dz-compact)[role=button]` wrapping hidden
-  `input[type=file multiple]` with `accept={ACCEPT}` (built in lib/formats from every extension detectKind knows);
-  optional `onNewNote` renders the `.dz-note` blank-Markdown link (stopPropagation).; drag handlers + click + Enter/Space;
-  input value reset after pick so same file re-picks. Prop `compact` (App: items exist) swaps the
-  hero layout for a slim row (plus glyph + `dropMore` + kbd hint, `.dz-compact` CSS).
+- **DropZone.tsx (43)**: `div.dropzone(.over)(.dz-compact)`: takes a drop, a click anywhere calls `onBrowse` (App owns the input); real buttons inside for the
+  keyboard: choose files, and "write a note" when `onNewNote` is given. `compact` (App: items exist) = the slim strip above the list.
   `.dz-kbd` (Ctrl+V hint) is hidden on touch via `@media (hover:none)`.
 - **Overlay.tsx (14)**: `createPortal(div.editor-overlay, document.body)` — invariant 17 lives here.
   Children must stopPropagation. Page scroll behind overlays is locked via `body:has(.editor-overlay)` CSS
@@ -201,5 +188,5 @@ range input (single) | DualRange (range) + fps select + `.fc-progress` + `.ed-fo
   `morphkit-vwsw`, `morphkit-vwph`, `morphkit-gifph`, `morphkit-pdfpw`).
 - Fixed/sticky inventory: `.m-tabbar`/`.install-card` (z95), `.drawer-overlay`/`.drawer` (z100/101),
   `.editor-overlay` (z110, Overlay + FramePicker), `.st-note` (z150), `.tip-pop` (z300),
-  `.trk-head` (sticky left), grain `body::after` (z999).
+  `.trk-head` (sticky left).
 - Responsive architecture: see `docs/claude/styles.md`.

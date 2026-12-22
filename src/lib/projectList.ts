@@ -1,3 +1,4 @@
+import { lineColor } from './formats';
 import { KIND_ICONS } from './kindIcons';
 import { backupState, type ProjectRec, type ProjectType } from './studioTypes';
 
@@ -14,13 +15,13 @@ export const LINE_GLYPHS: ReadonlySet<string> = new Set(['gif', 'sheet']);
 
 /** Per project type: its name, what people use it for (`useKey`, the card title when starting one) and what it offers. */
 export const TYPE_META: Record<ProjectType, { labelKey: string; useKey: string; descKey: string; glyph: string; color: string }> = {
-  audio: { labelKey: 'typeAudio', useKey: 'typeAudioUse', descKey: 'typeAudioDesc', glyph: KIND_GLYPH.audio, color: 'var(--paint-blue)' },
-  image: { labelKey: 'typeImage', useKey: 'typeImageUse', descKey: 'typeImageDesc', glyph: KIND_GLYPH.image, color: 'var(--paint-green)' },
-  gif: { labelKey: 'typeGif', useKey: 'typeGifUse', descKey: 'typeGifDesc', glyph: KIND_GLYPH.gif, color: 'var(--paint-yellow)' },
-  video: { labelKey: 'typeVideo', useKey: 'typeVideoUse', descKey: 'typeVideoDesc', glyph: KIND_GLYPH.video, color: 'var(--paint-red)' },
-  pdf: { labelKey: 'typePdf', useKey: 'typePdfUse', descKey: 'typePdfDesc', glyph: KIND_GLYPH.pdf, color: 'var(--paint-violet)' },
-  text: { labelKey: 'typeText', useKey: 'typeTextUse', descKey: 'typeTextDesc', glyph: KIND_GLYPH.doc, color: 'var(--accent)' },
-  sheet: { labelKey: 'typeSheet', useKey: 'typeSheetUse', descKey: 'typeSheetDesc', glyph: KIND_GLYPH.sheet, color: 'var(--paint-teal)' },
+  audio: { labelKey: 'typeAudio', useKey: 'typeAudioUse', descKey: 'typeAudioDesc', glyph: KIND_GLYPH.audio, color: lineColor('audio') },
+  image: { labelKey: 'typeImage', useKey: 'typeImageUse', descKey: 'typeImageDesc', glyph: KIND_GLYPH.image, color: lineColor('image') },
+  gif: { labelKey: 'typeGif', useKey: 'typeGifUse', descKey: 'typeGifDesc', glyph: KIND_GLYPH.gif, color: lineColor('gif') },
+  video: { labelKey: 'typeVideo', useKey: 'typeVideoUse', descKey: 'typeVideoDesc', glyph: KIND_GLYPH.video, color: lineColor('video') },
+  pdf: { labelKey: 'typePdf', useKey: 'typePdfUse', descKey: 'typePdfDesc', glyph: KIND_GLYPH.pdf, color: lineColor('pdf') },
+  text: { labelKey: 'typeText', useKey: 'typeTextUse', descKey: 'typeTextDesc', glyph: KIND_GLYPH.doc, color: lineColor('text') },
+  sheet: { labelKey: 'typeSheet', useKey: 'typeSheetUse', descKey: 'typeSheetDesc', glyph: KIND_GLYPH.sheet, color: lineColor('sheet') },
 };
 /** Every project type, in the order the app lists them. */
 export const PROJECT_TYPES = Object.keys(TYPE_META) as ProjectType[];

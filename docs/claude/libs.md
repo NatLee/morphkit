@@ -59,8 +59,7 @@ Exports: `AnimFrame {img: ImageData; delay: ms}` · `Anim {frames, width, height
 (UPNG.encode lossless, cnum 0) · `writeGifFrame(enc, data, w, h, delay, keepAlpha)` (shared with GifEditor) ·
 `encodeGIFBlob(anim, matte|null)` (null keeps binary alpha) · `convertAnimImage(file, 'apng'|'gif')`.
 
-Internals: `FRAME_CAP = 300` (both decoders; frames past it are dropped without a message — the
-`gifTooLong` i18n key exists but nothing shows it) · delay floor `max(delay||100, 20)` ·
+Internals: `FRAME_CAP = 300` (both decoders; frames past it are dropped without a message) · delay floor `max(delay||100, 20)` ·
 alpha GIF path = `quantize(rgba4444)` + `applyPalette rgba4444` + `{transparent:true, dispose:2}` (invariant 4) ·
 `encodeGIFBlob` yields to event loop every 6th frame and composites through a tmp canvas (direct
 putImageData would wipe the matte — keep).
@@ -104,9 +103,11 @@ video thumb = 180px JPEG dataURL @ seek min(0.5, 10%)) · `readAudioTags` (first
 syn-safe size, size sanity ≤400; MP4 atoms ©nam/©ART/©alb; hasCover = APIC|covr|fLaC+image/).
 Never throws — missing fields are the failure mode.
 
-## lib/formats.ts (164)
+## lib/formats.ts
 
-Exports: `Kind` (image|audio|video|pdf|doc) · `KINDS` (each kind's name key and signal colour, in list order — the kind chart reads it) · `IMAGE_OUTPUTS [webp png jpeg apng gif pdf ico txt]` · `RASTER_OUTPUTS` (png jpeg webp: canvas outputs) · `PDF_TEXT_OUTPUTS` (txt docx md html: made from the page text) · `SLOW_IMAGE_OUTPUTS` (pdf, txt: queued through the semaphore, every other image output runs at once) · `PDF_OUTPUTS` ·
+Lines (what a format is as people think of it, finer than `Kind`, the same seven as the project types): `Line` (image|gif|audio|video|pdf|text|sheet) · `lineOf(format)` ·
+`lineOfFile(name, kind)` · `lineColor(line)` → `var(--k-<line>)`, the ONLY source of a kind's colour · `sourceLabel(name)` (photo.jpeg → JPG) · `acceptOf(kind)` (picker for one kind).
+Exports: `Kind` (image|audio|video|pdf|doc) · `KINDS` (each kind's name key and line colour, in list order) · `IMAGE_OUTPUTS [webp png jpeg apng gif pdf ico txt]` · `RASTER_OUTPUTS` (png jpeg webp: canvas outputs) · `PDF_TEXT_OUTPUTS` (txt docx md html: made from the page text) · `SLOW_IMAGE_OUTPUTS` (pdf, txt: queued through the semaphore, every other image output runs at once) · `PDF_OUTPUTS` ·
 `DOC_TEXT_EXT`/`DOC_SHEET_EXT` · `DocType` + `docTypeOf(file)` (docx|pptx|text|md|html|sheet|json) · `isTextDoc`
 (md/text/html/json — the docs that can be Studio text projects) · `DOC_OUTPUTS` (record per sub-type; first
 entry = default; sheets/json lead with xlsx/csv) + `docOutputs(file)` · `outputsFor(kind, file?)` (file REQUIRED for docs) · `AUDIO_OUTPUTS [mp3 wav ogg flac m4a]` ·
@@ -118,11 +119,11 @@ case; every format chip) · `outputFileName` (jpeg→.jpg) ·
 `mimeFor` · `formatBytes`. Input ext lists wider than outputs (svg/avif/opus in, not out).
 `apng` has NO ffmpeg path — must route to convertAnimImage; `ico` has none either — App routes it to `convertToIco`; image `txt` goes to `imageToText` (lib/ocr).
 
-## lib/formatMap.ts (130)
+## lib/formatMap.ts
 
 The home panel's data, derived (tests/formatMap.test.ts): `formatRows()` (KINDS order; documents one row per `DOC_TYPES` sub-type;
 `inputsOf` = `EXTENSIONS` with `SAME_FORMAT` merged, docs split by `docTypeOf`; `outputsOf` = `outputsFor` / `DOC_OUTPUTS`) ·
-`allOutputs(rows)` (columns, first-seen order) · `needsFor(kind, target)` → browser | engine (audio/video) | ocr (image→txt) | ocrScans
+`branchesOf(kind, doc)` → `{line, outputs}[]`, the route map: its own line (`ownLine`) first, then the ones it changes to · `allOutputs(rows)` (columns, first-seen order) · `needsFor(kind, target)` → browser | engine (audio/video) | ocr (image→txt) | ocrScans
 (pdf → text outputs) | fonts (doc→pdf) · `describeKey` (kind-specific keys first, else `fmt_<target>`) · `optionsFor` (`fieldsFor` label keys) ·
 `tasksFor(kind, target?, doc?)` · `searchFormats(q, text)` → FormatHit[] (inputs incl. other spellings, outputs once per kind, then `filterTasks`).
 
@@ -241,9 +242,9 @@ add new keys to ALL THREE at the matching position. `t(key, vars?)`: current lan
 `setLang` also sets `document.documentElement.lang` (zh → 'zh-Hant').
 Key families: `tool_*`, `warn*`, `sec*`, `audio*/video*/gif*`, `tag*`, `type*(+Desc)`, `tip*`, `kbd*`,
 `mx*`, `feat*`. Interpolated keys: warnLarge{size} unsupported{names} filesSummary{n,size}
-progressSummary{done,total} gifTooLong{n} dedupeDone{n} trackName{n} filesCount{n} tooBigGif{n} objectsCount{n}
+progressSummary{done,total} dedupeDone{n} trackName{n} filesCount{n} tooBigGif{n} objectsCount{n}
 pdfPagesN{n} pdfSummary{n,sel} pdfScopeAll{n} pdfScopeSel{n} docWordsN{n} docStats{words,lines,chars}
-shShowMore{n} shStats{rows,cols,sheets} docSlidesN{n} (gifTooLong and objectsCount are no longer shown anywhere).
+shShowMore{n} shStats{rows,cols,sheets} docSlidesN{n} (objectsCount is no longer shown anywhere).
 `t`/`setLang` are recreated every render (context identity changes each provider render).
 
 ## lib/pdf.ts (734)

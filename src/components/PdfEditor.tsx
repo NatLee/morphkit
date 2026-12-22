@@ -3,11 +3,12 @@ import { createPortal } from 'react-dom';
 import { zipSync } from 'fflate';
 import { useI18n } from '../i18n';
 import { ImageEditor } from './ImageEditor';
+import { MoreMenu } from './MoreMenu';
 import { Overlay } from './Overlay';
 import { PdfPasswordModal } from './PdfPasswordModal';
 import { useSplitter } from '../lib/useSplitter';
 import type { EditorHandleRef, InboxItem, PdfDoc, PdfDocPage, ProjectBinding } from '../lib/studioTypes';
-import { assetFile } from '../lib/projectFiles';
+import { assetFile, type FileMarks } from '../lib/projectFiles';
 import { fromDataUrl, toDataUrl } from '../lib/dataUrl';
 import { ColorPicker } from './ColorPicker';
 import {
@@ -112,6 +113,8 @@ interface Props {
   exportPreset?: PdfExportPreset | null;
   /** Studio: lets the workspace's download button ask for the PDF */
   handle?: EditorHandleRef;
+  /** Studio: the letters of the project's files, shown under the pages that came from them */
+  marks?: FileMarks;
 }
 
 interface ExportOpts {
@@ -175,7 +178,7 @@ function noteFromDisplay(p: PPage, nx: number, ny: number): [number, number] {
   return displayToUser(p.flipH ? 1 - nx : nx, p.flipV ? 1 - ny : ny, p.intrinsic + p.rotate);
 }
 
-export function PdfEditor({ item, project, name, onSave, onClose, exportPreset, handle }: Props) {
+export function PdfEditor({ item, project, name, onSave, onClose, exportPreset, handle, marks }: Props) {
   const { t } = useI18n();
   const inline = !!project;
   const projectRef = useRef(project);
@@ -950,6 +953,10 @@ export function PdfEditor({ item, project, name, onSave, onClose, exportPreset, 
   const Icon = ({ d }: { d: string }) => (
     <svg viewBox="0 0 24 24" width="14" height="14"><path d={d} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
   );
+  /** One action on the picked pages: an icon with its name; the tooltip says it in full. */
+  const act = (tip: string, label: string, icon: string, run: () => void, on?: boolean) => (
+    <button type="button" className={`pdf-act${on ? ' on' : ''}`} disabled={busy} aria-pressed={on} title={t(tip)} onClick={run}><Icon d={icon} />{t(label)}</button>
+  );
   const fileName = item?.file.name ?? name;
   const canUndo = histRef.current.length > 0;
   const canRedo = redoRef.current.length > 0;
@@ -970,45 +977,59 @@ export function PdfEditor({ item, project, name, onSave, onClose, exportPreset, 
           </div>
         )}
 
-        <div className="ed-toolbar pdf-tools">
+        {/* what is done to the whole document; what is done to the picked pages is in the bar under it */}
+        <div className="ed-toolbar pdf-tools" role="toolbar" aria-label={t('pdfWhole')}>
           <button className="btn btn-ghost btn-sm" disabled={busy || !loaded} onClick={() => pickFiles(null)} title={t('pdfAddFilesTip')}>
             <Icon d="M12 5v14M5 12h14" />{t('pdfAddFiles')}
           </button>
-          <button className="btn btn-ghost btn-sm" disabled={busy || !loaded} onClick={addBlank}>
+          <button className="btn btn-quiet btn-sm" disabled={busy || !loaded} onClick={addBlank}>
             <Icon d="M6 3h8l5 5v13H6zM14 3v5h5" />{t('pdfBlank')}
           </button>
-          <span className="tb-sep" />
-          <button className="btn btn-ghost btn-sm" disabled={!canUndo} onClick={undo} title={t('undo')}><Icon d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" /></button>
-          <button className="btn btn-ghost btn-sm" disabled={!canRedo} onClick={redo} title={t('redo')}><Icon d="m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3" /></button>
-          <span className="tb-sep" />
-          <button className="btn btn-ghost btn-sm" disabled={busy || !nSel} onClick={() => rotateSel(-90)} title={t('pdfRotL')}><Icon d="M4 10a8 8 0 1 1 2.3 7.7M4 4v6h6" /></button>
-          <button className="btn btn-ghost btn-sm" disabled={busy || !nSel} onClick={() => rotateSel(90)} title={t('pdfRotR')}><Icon d="M20 10a8 8 0 1 0-2.3 7.7M20 4v6h-6" /></button>
-          <button className="btn btn-ghost btn-sm" disabled={busy || !nSel} onClick={() => flipSel('h')} title={t('pdfFlipH')}><Icon d="M12 3v18M8 7 3 12l5 5V7zM16 7l5 5-5 5V7z" /></button>
-          <button className="btn btn-ghost btn-sm" disabled={busy || !nSel} onClick={() => flipSel('v')} title={t('pdfFlipV')}><Icon d="M3 12h18M7 8l5-5 5 5H7zM7 16l5 5 5-5H7z" /></button>
-          <button className="btn btn-ghost btn-sm" disabled={busy || !nSel} onClick={() => moveSel(-1)} title={t('pdfMoveL')}><Icon d="M15 6l-6 6 6 6" /></button>
-          <button className="btn btn-ghost btn-sm" disabled={busy || !nSel} onClick={() => moveSel(1)} title={t('pdfMoveR')}><Icon d="M9 6l6 6-6 6" /></button>
-          <button className="btn btn-ghost btn-sm" disabled={busy || !nSel} onClick={duplicateSel} title={t('pdfDup')}><Icon d="M9 9h11v11H9zM4 15V4h11" /></button>
-          <button className="btn btn-ghost btn-sm" disabled={busy || pages.length < 2} onClick={reverseAll} title={t('pdfReverse')}><Icon d="M4 7h13m0 0-3-3m3 3-3 3M20 17H7m0 0 3-3m-3 3 3 3" /></button>
-          <span className="tb-sep" />
-          <button className="btn btn-ghost btn-sm" disabled={busy || nSel !== 1} onClick={() => void editPage()} title={t('pdfEditPageTip')}>
-            <Icon d="M4 20l1-4L16 5l3 3L8 19l-4 1zM14.5 6.5l3 3" />{t('pdfEditPage')}
-          </button>
-          <button className={`btn btn-ghost btn-sm${noteMode ? ' active' : ''}`} disabled={busy || nSel !== 1 || !previewOpen} onClick={() => setNoteMode((v) => !v)} title={t('pdfNoteTip')}>
-            <Icon d="M5 4h14v11h-6l-4 4v-4H5z" />{t('pdfNote')}
-          </button>
-          <button className={`btn btn-ghost btn-sm${wmOpen ? ' active' : ''}`} disabled={busy || !loaded} onClick={() => setWmOpen((v) => !v)} title={t('pdfWatermarkTip')}>
+          <button className={`btn btn-quiet btn-sm${wmOpen ? ' on' : ''}`} disabled={busy || !loaded} aria-pressed={wmOpen} onClick={() => setWmOpen((v) => !v)} title={t('pdfWatermarkTip')}>
             <Icon d="M4 20 20 4M7 4h13v13" />{t('pdfWatermark')}
           </button>
-          <button className="btn btn-ghost btn-sm" disabled={busy || !pages.length} onClick={() => void selectBlank()} title={t('pdfFindBlankTip')}>
+          <button className="btn btn-quiet btn-sm" disabled={busy || !pages.length} onClick={() => void selectBlank()} title={t('pdfFindBlankTip')}>
             <Icon d="M6 3h8l5 5v13H6zM14 3v5h5M9 13l2 2 4-4" />{t('pdfFindBlank')}
           </button>
-          <button className="btn btn-ghost btn-sm pdf-del" disabled={busy || !nSel} onClick={deleteSel} title={t('pdfDelete')}><Icon d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13" /></button>
-          <span className="opt-spacer" />
-          <button className={`btn btn-ghost btn-sm pdf-preview-toggle${previewOpen ? ' active' : ''}`} onClick={() => setPreviewOpen((v) => !v)} title={t('pdfPreview')}>
-            <Icon d="M3 12s3.5-7 9-7 9 7 9 7-3.5 7-9 7-9-7-9-7zM12 9.4a2.6 2.6 0 1 0 0 5.2 2.6 2.6 0 0 0 0-5.2z" />
+          <button className="btn btn-quiet btn-sm" disabled={busy || pages.length < 2} onClick={reverseAll}>
+            <Icon d="M4 7h13m0 0-3-3m3 3-3 3M20 17H7m0 0 3-3m-3 3 3 3" />{t('pdfReverse')}
           </button>
-          <button className="btn btn-ghost btn-sm" disabled={!pages.length} onClick={() => setSel(new Set(pages.map((p) => p.id)))}>{t('pdfSelectAll')}</button>
-          <button className="btn btn-ghost btn-sm" disabled={!nSel} onClick={() => setSel(new Set())}>{t('pdfSelectNone')}</button>
+          <button className="btn btn-quiet btn-sm" disabled={!pages.length || nSel === pages.length} onClick={() => setSel(new Set(pages.map((p) => p.id)))}>
+            <Icon d="M4 4h16v16H4zM8 12l3 3 5-6" />{t('pdfSelectAll')}
+          </button>
+          <span className="opt-spacer" />
+          <button className="btn btn-quiet btn-sm" disabled={!canUndo} onClick={undo} title={t('undo')} aria-label={t('undo')}><Icon d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" /></button>
+          <button className="btn btn-quiet btn-sm" disabled={!canRedo} onClick={redo} title={t('redo')} aria-label={t('redo')}><Icon d="m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3" /></button>
+          <button className={`btn btn-quiet btn-sm pdf-preview-toggle${previewOpen ? ' on' : ''}`} aria-pressed={previewOpen} onClick={() => setPreviewOpen((v) => !v)}>
+            <Icon d="M3 12s3.5-7 9-7 9 7 9 7-3.5 7-9 7-9-7-9-7zM12 9.4a2.6 2.6 0 1 0 0 5.2 2.6 2.6 0 0 0 0-5.2z" />{t('pdfPreview')}
+          </button>
+        </div>
+
+        {/* the bar keeps its place without a selection, so the pages never jump */}
+        <div className={`pdf-selbar${nSel ? ' on' : ''}`} role="toolbar" aria-label={t('pdfPicked', { n: String(nSel) })}>
+          {nSel > 0 && <button type="button" className="pdf-act" title={t('pdfSelectNone')} aria-label={t('pdfSelectNone')} onClick={() => setSel(new Set())}><Icon d="M6 6l12 12M18 6L6 18" /></button>}
+          <b className="pdf-sel-n">{nSel ? t('pdfPicked', { n: String(nSel) }) : t('pdfPickHint')}</b>
+          {nSel > 0 && (
+            <div className="pdf-acts">
+              {act('pdfRotL', 'doRotL', 'M4 10a8 8 0 1 1 2.3 7.7M4 4v6h6', () => rotateSel(-90))}
+              {act('pdfRotR', 'doRotR', 'M20 10a8 8 0 1 0-2.3 7.7M20 4v6h-6', () => rotateSel(90))}
+              {act('pdfMoveL', 'doEarlier', 'M15 6l-6 6 6 6', () => moveSel(-1))}
+              {act('pdfMoveR', 'doLater', 'M9 6l6 6-6 6', () => moveSel(1))}
+              {act('pdfDup', 'doCopy', 'M9 9h11v11H9zM4 15V4h11', duplicateSel)}
+              {nSel === 1 && act('pdfEditPageTip', 'doDraw', 'M4 20l1-4L16 5l3 3L8 19l-4 1zM14.5 6.5l3 3', () => void editPage())}
+              {nSel === 1 && previewOpen && act('pdfNoteTip', 'pdfNote', 'M5 4h14v11h-6l-4 4v-4H5z', () => setNoteMode((v) => !v), noteMode)}
+              {act('pdfDelete', 'doDelete', 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13', deleteSel)}
+              <MoreMenu
+                label={t('pdfMoreDo')}
+                triggerClass="pdf-act"
+                disabled={busy}
+                items={[
+                  { key: 'h', label: t('pdfFlipH'), onSelect: () => flipSel('h') },
+                  { key: 'v', label: t('pdfFlipV'), onSelect: () => flipSel('v') },
+                ]}
+              />
+            </div>
+          )}
         </div>
 
         {wmOpen && (
@@ -1081,6 +1102,7 @@ export function PdfEditor({ item, project, name, onSave, onClose, exportPreset, 
                 dragIdx === i ? 'dragging' : '',
                 overIdx === i && dragIdx !== null && dragIdx !== i ? (dragIdx < i ? 'over-after' : 'over-before') : '',
               ].filter(Boolean).join(' ');
+              const mark = marks?.[(p.src.kind === 'pdf' ? p.src.doc : p.src.kind === 'image' && p.src.asset) || ''];
               return (
                 <div
                   key={p.id}
@@ -1094,7 +1116,7 @@ export function PdfEditor({ item, project, name, onSave, onClose, exportPreset, 
                 >
                   <div className="pdf-thumb" style={{ aspectRatio: `1 / ${ratio}` }}>
                     {p.thumb ? <img src={p.thumb} alt="" draggable={false} /> : <span className="spinner" />}
-                    {p.src.kind !== 'pdf' && <span className="pdf-badge">{p.src.kind === 'image' ? t('pdfBadgeImage') : t('pdfBadgeBlank')}</span>}
+                    {p.src.kind !== 'pdf' && !mark && <span className="pdf-badge">{p.src.kind === 'image' ? t('pdfBadgeImage') : t('pdfBadgeBlank')}</span>}
                     {(p.rotate !== 0 || p.flipH || p.flipV) && (
                       <span className="pdf-badge rot">{[p.rotate ? `${p.rotate}°` : '', p.flipH ? '↔' : '', p.flipV ? '↕' : ''].filter(Boolean).join(' ')}</span>
                     )}
@@ -1108,7 +1130,10 @@ export function PdfEditor({ item, project, name, onSave, onClose, exportPreset, 
                     <button className={`pdf-check${sel.has(p.id) ? ' on' : ''}`} onClick={(e) => { e.stopPropagation(); togglePage(p.id); }} aria-label={t('pdfToggleSelect')}>
                       {sel.has(p.id) && <svg viewBox="0 0 24 24" width="12" height="12"><path d="M5 13l4 4L19 7" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /></svg>}
                     </button>
-                    <span className="pdf-num">{i + 1}</span>
+                    <span className="pdf-num">
+                      {mark && <span className="pdf-from" style={{ '--c': mark.color } as CSSProperties} title={mark.name}>{mark.letter}</span>}
+                      {i + 1}
+                    </span>
                     <button className="pdf-ins" onClick={(e) => { e.stopPropagation(); pickFiles(i + 1); }} title={t('pdfInsertAfter')} aria-label={t('pdfInsertAfter')}>
                       <svg viewBox="0 0 24 24" width="12" height="12"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /></svg>
                     </button>

@@ -3,7 +3,8 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { I18nProvider } from '../src/i18n';
 import { FormatExplorer } from '../src/components/FormatExplorer';
-import { formatRows } from '../src/lib/formatMap';
+import { branchesOf, DOC_TYPES, formatRows, outputsOf } from '../src/lib/formatMap';
+import { KINDS, lineOf } from '../src/lib/formats';
 import { formatTask, TASKS } from '../src/lib/tasks';
 
 beforeEach(() => {
@@ -30,15 +31,27 @@ describe('"I have a ___ file and want to…"', () => {
     const detail = document.querySelector('.fx-detail') as HTMLElement;
     expect(detail.textContent).toContain('Video → GIF');
     expect(detail.textContent).toContain('GIF frame rate');
-    // "set it up" is a convert preset for the files dropped next
-    await user.click(within(detail).getByRole('button', { name: 'Set it up, then drop a Video file' }));
+    // one click: the format is set and the app asks for the files
+    await user.click(within(detail).getByRole('button', { name: 'Choose files to convert' }));
     expect(onPick).toHaveBeenCalledWith(formatTask('video', 'gif'));
   });
 
-  it('says when a format is the one waiting for files, and offers to cancel it', () => {
-    localStorage.setItem('mk-fx-kind', 'audio');
+  it('brings the kind of a chosen format into view', () => {
+    localStorage.setItem('mk-fx-kind', 'video');
     open(formatTask('audio', 'mp3').id);
-    expect(screen.getByRole('button', { name: 'Set to MP3: click to cancel' }).getAttribute('aria-pressed')).toBe('true');
+    expect(kinds().getByRole('button', { name: 'Audio' }).getAttribute('aria-pressed')).toBe('true');
+    expect(document.querySelector('.fx-detail h3')!.textContent).toBe('Audio → MP3');
+  });
+
+  it('puts every output on the map once, the kind’s own line first', () => {
+    for (const { kind } of KINDS) {
+      for (const doc of kind === 'doc' ? DOC_TYPES : [undefined]) {
+        const branches = branchesOf(kind, doc);
+        expect(branches.flatMap((b) => b.outputs).sort()).toEqual([...outputsOf(kind, doc)].sort());
+        for (const b of branches) for (const o of b.outputs) expect(lineOf(o)).toBe(b.line);
+      }
+    }
+    expect(branchesOf('video').map((b) => b.line)).toEqual(['video', 'gif', 'audio']);
   });
 
   it('splits documents by what they are', async () => {
@@ -58,7 +71,7 @@ describe('"I have a ___ file and want to…"', () => {
     await user.type(screen.getByRole('searchbox'), 'wmv');
     await user.click(screen.getByRole('button', { name: /WMV · Video/ }));
     expect(kinds().getByRole('button', { name: 'Video' }).getAttribute('aria-pressed')).toBe('true');
-    expect(document.querySelector('.fx-ins .chip.hit')!.textContent).toBe('WMV');
+    expect(document.querySelector('.fx-ins .hit')!.textContent!.trim()).toBe('WMV');
     await user.type(screen.getByRole('searchbox'), 'zebra');
     expect(screen.getByText(/^Nothing for “zebra”/)).toBeTruthy();
   });
@@ -70,7 +83,7 @@ describe('"I have a ___ file and want to…"', () => {
     const cells = screen.getByRole('table').querySelectorAll('td button');
     expect(cells).toHaveLength(formatRows().reduce((n, r) => n + r.outputs.length, 0));
     await user.click(screen.getByRole('button', { name: 'PDF → TXT' }));
-    expect(document.querySelector('.fx-detail h4')!.textContent).toBe('PDF → TXT');
+    expect(document.querySelector('.fx-detail h3')!.textContent).toBe('PDF → TXT');
   });
 
   it('names every job and every conversion in each language (no raw keys)', async () => {
@@ -86,10 +99,10 @@ describe('"I have a ___ file and want to…"', () => {
           if (s) await user.click(s as HTMLElement);
           document.querySelectorAll('.fx-task').forEach((b) => seen.add((b as HTMLElement).textContent!));
           const text = document.querySelector('.fx')!.textContent!;
-          expect(text, lang).not.toMatch(/\b(task_|fmt_|fmt[A-Z]|needs_|docSub_|fx[A-Z]|taskRun_)\w*/);
+          expect(text, lang).not.toMatch(/\b(task_|fmt_|fmt[A-Z]|needs_|docSub_|fx[A-Z]|rt(Stay|To)_|rt[A-Z])\w*/);
         }
       }
-      // every job of a file kind is reachable from its kind (QR sits in the footer)
+      // every job of a file kind is reachable from its kind (QR sits in the top bar)
       expect(seen.size, lang).toBe(TASKS.filter((t) => t.kind !== 'other').length);
       cleanup();
     }

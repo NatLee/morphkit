@@ -1,6 +1,6 @@
 import {
   AUDIO_OUTPUTS, DOC_OUTPUTS, EXTENSIONS, KINDS, PDF_TEXT_OUTPUTS, RASTER_OUTPUTS, SAME_FORMAT,
-  docTypeOf, outputsFor, type DocType, type Kind,
+  docTypeOf, lineOf, outputsFor, type DocType, type Kind, type Line,
 } from './formats';
 import { fieldsFor } from './settingFields';
 import { filterTasks, TASKS, type Task } from './tasks';
@@ -37,6 +37,26 @@ export function inputsOf(kind: Kind, doc?: DocType): string[] {
 /** What a kind (a document sub-type) can become — the same lists the file cards offer. */
 export function outputsOf(kind: Kind, doc?: DocType): readonly string[] {
   return kind === 'doc' ? DOC_OUTPUTS[doc ?? 'docx'] : outputsFor(kind);
+}
+
+/** The line a kind (a document sub-type) starts on. */
+export function ownLine(kind: Kind, doc?: DocType): Line {
+  return kind === 'doc' ? lineOf(inputsOf('doc', doc ?? 'docx')[0]) : kind;
+}
+
+/** One branch of the home page's route map: a line and the formats (stations) on it. */
+export interface Branch {
+  line: Line;
+  outputs: string[];
+}
+
+/** What a kind can become, by line: its own line first, then the ones it changes to. */
+export function branchesOf(kind: Kind, doc?: DocType): Branch[] {
+  const own = ownLine(kind, doc);
+  const lines = unique([own, ...outputsOf(kind, doc).map(lineOf)]);
+  return lines
+    .map((line) => ({ line, outputs: outputsOf(kind, doc).filter((o) => lineOf(o) === line) }))
+    .filter((b) => b.outputs.length > 0);
 }
 
 /** Every row of the overview, in the app's kind order; documents one row per sub-type. */

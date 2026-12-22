@@ -49,7 +49,7 @@ describe('task registry', () => {
       const rows = [...container.querySelectorAll('li')];
       expect(rows).toHaveLength(TASKS.length);
       // a missing string would render as its raw key
-      for (const r of rows) expect(r.textContent, lang).not.toMatch(/task(Run)?_/);
+      for (const r of rows) expect(r.textContent, lang).not.toMatch(/task_/);
       unmount();
     }
   });
@@ -148,7 +148,7 @@ describe('file card suggestions', () => {
     const item: Item = { id: 'f1', file: SAMPLE.video, kind: 'video', target: 'mp4', opts: { videoTargetSize: 25e6 }, quality: 0.9, status: 'ready', progress: 0 };
     render(
       <I18nProvider>
-        <FileCard item={item} settings={DEFAULT_SETTINGS} onOption={noop} onResetOptions={noop} onTask={onTask} onTarget={noop} onQuality={noop} onConvert={noop} onRemove={noop} onEdit={noop} onToProject={noop} onUnlock={noop} onQr={noop} />
+        <FileCard item={item} settings={DEFAULT_SETTINGS} onOption={noop} onResetOptions={noop} onTask={onTask} onTarget={noop} onQuality={noop} onConvert={noop} onRemove={noop} onEdit={noop} onToProject={noop} onUnlock={noop} onQr={noop} alone />
       </I18nProvider>
     );
     expect(screen.getByRole('button', { name: 'Shrink a video under 25 MB' }).getAttribute('aria-pressed')).toBe('true');
@@ -161,5 +161,5 @@ describe('file card suggestions', () => {
 /** Every task's two strings, as the app shows them. */
 function Strings() {
   const { t } = useI18n();
-  return <ul>{TASKS.map((x) => <li key={x.id}>{t(`task_${x.id}`)} · {t(`task_${x.id}_d`)} · {t(`taskRun_${x.run}`)}</li>)}</ul>;
+  return <ul>{TASKS.map((x) => <li key={x.id}>{t(`task_${x.id}`)} · {t(`task_${x.id}_d`)}</li>)}</ul>;
 }

@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import { I18nProvider } from '../src/i18n';
 import { FileCard } from '../src/components/FileCard';
-import { Meter, SizeCompare, StackBar } from '../src/components/SizeViz';
-import { compareBars, shares, sizeChange, sumBy, usedPct } from '../src/lib/sizeStats';
+import { Meter, SizeCompare } from '../src/components/SizeViz';
+import { compareBars, sizeChange, sumBy, usedPct } from '../src/lib/sizeStats';
 import { DEFAULT_SETTINGS } from '../src/lib/settings';
 import type { Item } from '../src/types';
 
@@ -23,12 +23,6 @@ describe('size arithmetic', () => {
     expect(compareBars(1000, 190, 200).target).toBe(20);
     // a 25 MB target on a 3 MB clip would sit far off the picture: not drawn
     expect(compareBars(3e6, 2e6, 25e6).target).toBeNull();
-  });
-
-  it('splits a total into shares and drops the empty parts', () => {
-    const parts = shares([{ key: 'a', value: 300 }, { key: 'b', value: 0 }, { key: 'c', value: 100 }]);
-    expect(parts.map((p) => [p.key, p.pct])).toEqual([['a', 75], ['c', 25]]);
-    expect(shares([{ key: 'a', value: 0 }])).toEqual([]);
   });
 
   it('sums per group in the order of the groups', () => {
@@ -66,26 +60,6 @@ describe('size pictures', () => {
     expect(container.textContent).toContain('100% larger');
   });
 
-  it('gives a stacked bar a legend with the numbers, and skips empty parts', () => {
-    const { container } = wrap(
-      <StackBar label="By type" segments={[
-        { key: 'image', label: 'Image', color: 'green', value: 3 * 1024 },
-        { key: 'audio', label: 'Audio', color: 'blue', value: 0 },
-        { key: 'trash', label: 'Trash', color: 'grey', value: 1024, muted: true },
-      ]} />
-    );
-    expect(screen.getByRole('img').getAttribute('aria-label')).toBe('By type: Image 3.0 KB, Trash 1.0 KB');
-    const bars = [...container.querySelectorAll('.stack-bar span')] as HTMLElement[];
-    expect(bars.map((b) => b.style.width)).toEqual(['75%', '25%']);
-    expect(bars[1].className).toBe('muted');
-    expect(container.querySelector('.stack-legend')?.textContent).not.toContain('Audio');
-  });
-
-  it('draws nothing for an empty total', () => {
-    const { container } = wrap(<StackBar label="x" segments={[{ key: 'a', label: 'A', color: 'red', value: 0 }]} />);
-    expect(container.querySelector('.stack')).toBeNull();
-  });
-
   it('clamps a meter to its range', () => {
     const { container } = wrap(<><Meter value={3} max={30} label="3 days left" /><Meter value={50} max={30} label="over" /></>);
     const fills = [...container.querySelectorAll('.meter span')] as HTMLElement[];
@@ -101,7 +75,7 @@ describe('file card result', () => {
     const it: Item = { id: 'f1', file: new File([new Uint8Array(4000)], 'photo.png', { type: 'image/png' }), kind: 'image', target: 'jpeg', quality: 0.9, status: 'done', progress: 1, outUrl: 'blob:x', outName: 'photo.jpg', outSize: 1000, ...item };
     return render(
       <I18nProvider>
-        <FileCard item={it} settings={DEFAULT_SETTINGS} onOption={noop} onResetOptions={noop} onTask={noop} onTarget={noop} onQuality={noop} onConvert={noop} onRemove={noop} onEdit={noop} onToProject={noop} onUnlock={noop} onQr={noop} />
+        <FileCard item={it} settings={DEFAULT_SETTINGS} onOption={noop} onResetOptions={noop} onTask={noop} onTarget={noop} onQuality={noop} onConvert={noop} onRemove={noop} onEdit={noop} onToProject={noop} onUnlock={noop} onQr={noop} alone />
       </I18nProvider>
     ).container;
   };
@@ -110,6 +84,15 @@ describe('file card result', () => {
     const c = card({ opts: { imageTargetSize: 2000 } });
     expect(c.querySelector('.size-compare')?.getAttribute('aria-label')).toContain('75% smaller');
     expect((c.querySelector('.sc-target') as HTMLElement).style.left).toBe('50%');
+    // the row itself says it too, without opening anything
+    expect(c.querySelector('.fc-status')?.textContent).toBe('1000 B75% smaller');
+  });
+
+  // 185 bytes of notes became a "10524% larger" PDF, in the colour of a warning
+  it('gives a document its new size and no verdict', () => {
+    const c = card({ kind: 'doc', file: new File(['# hi'], 'notes.md'), target: 'pdf', outSize: 19_200 });
+    expect(c.querySelector('.fc-status')?.textContent).not.toContain('%');
+    expect(c.querySelector('.size-compare')).toBeNull();
   });
 
   it('shows none before the conversion, or for a file saved from an editor', () => {

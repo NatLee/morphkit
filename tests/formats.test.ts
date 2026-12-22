@@ -7,9 +7,12 @@ import {
   extOf,
   formatBytes,
   isTextDoc,
+  lineOf,
+  lineOfFile,
   mimeFor,
   outputFileName,
   outputsFor,
+  sourceLabel,
 } from '../src/lib/formats';
 
 const file = (name: string, type = '') => new File(['x'], name, { type });
@@ -105,5 +108,23 @@ describe('naming helpers', () => {
     expect(formatBytes(512)).toBe('512 B');
     expect(formatBytes(1536)).toBe('1.5 KB');
     expect(formatBytes(5 * 1024 ** 2)).toBe('5.0 MB');
+  });
+});
+
+describe('the line a format is on', () => {
+  it.each([
+    ['jpeg', 'image'], ['gif', 'gif'], ['apng', 'gif'], ['mp3', 'audio'], ['mkv', 'video'], ['pdf', 'pdf'],
+    ['docx', 'text'], ['txt', 'text'], ['xlsx', 'sheet'], ['json', 'sheet'],
+  ])('%s: %s', (format, line) => expect(lineOf(format)).toBe(line));
+
+  it('falls back to the kind when the name says nothing', () => {
+    expect(lineOfFile('pasted', 'image')).toBe('image');
+    expect(lineOfFile('pasted', 'doc')).toBe('text');
+    expect(lineOfFile('clip.GIF', 'image')).toBe('gif');
+  });
+
+  it('names a file by its format, whatever the spelling', () => {
+    expect(sourceLabel('photo.JPEG')).toBe('JPG');
+    expect(sourceLabel('no-extension')).toBe('');
   });
 });

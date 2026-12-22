@@ -18,7 +18,7 @@ export interface QrStyle {
   logo?: Blob | null;
 }
 
-export const DEFAULT_QR: QrStyle = { fg: '#0a0e1c', bg: '#ffffff', size: 512, margin: 2, ecl: 'M', logo: null };
+export const DEFAULT_QR: QrStyle = { fg: '#15181c', bg: '#ffffff', size: 512, margin: 2, ecl: 'M', logo: null };
 
 const qrcode = () => import('qrcode');
 const jsqr = () => import('jsqr').then((m) => m.default);

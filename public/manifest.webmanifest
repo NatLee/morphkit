@@ -7,8 +7,8 @@
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#0a0e1c",
-  "theme_color": "#0a0e1c",
+  "background_color": "#eef0f2",
+  "theme_color": "#15181c",
   "lang": "zh-Hant",
   "categories": ["utilities", "productivity", "multimedia"],
   "icons": [

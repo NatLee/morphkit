@@ -1,27 +1,22 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { useI18n } from '../i18n';
-import { MoreMenu } from './MoreMenu';
+import { MoreMenu, type MoreMenuItem } from './MoreMenu';
 import {
-  formatBytes,
-  outputsFor,
-  LARGE_FILE_BYTES,
-  HUGE_FILE_BYTES,
-  type Kind,
+  formatBytes, formatLabel, lineColor, lineOf, lineOfFile, outputsFor, sourceLabel,
+  LARGE_FILE_BYTES, HUGE_FILE_BYTES,
 } from '../lib/formats';
 import { fmtDuration } from '../lib/metadata';
 import { MIN_QUALITY } from '../lib/imageConvert';
-import { extOf } from '../lib/formats';
-import type { Item } from '../types';
-import { docTypeOf } from '../lib/formats';
+import type { Item, Status } from '../types';
 import { projectTypeFor } from '../lib/projectFiles';
-import { TypeGlyph } from './TypeGlyph';
 import { KIND_ICONS } from '../lib/kindIcons';
+import { RouteLine, type RouteState } from './RouteLine';
 import { SettingControl } from './SettingControl';
-import { SizeCompare } from './SizeViz';
+import { Meter, SizeCompare } from './SizeViz';
+import { sizeChange } from '../lib/sizeStats';
 import { activeOverrides, effectiveSettings, fieldsFor, showValue, type SettingValue } from '../lib/settingFields';
 import type { Settings } from '../lib/settings';
 import { suggestionsFor, taskActive } from '../lib/tasks';
-
 
 interface Props {
   item: Item;
@@ -42,21 +37,16 @@ interface Props {
   onUnlock: (id: string) => void;
   /** image with a QR code: open the QR tool on its payload */
   onQr: (text: string) => void;
+  /** the only file in the list: its options start open, and its button is the main one on the page */
+  alone?: boolean;
 }
 
-const EDIT_ICONS = {
-  media: 'M6 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm0 12a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8.5 7.5L20 19M8.5 16.5L20 5',
-  image: 'M4 20l1-4L16 5l3 3L8 19l-4 1zM14.5 6.5l3 3',
-  gif: 'M4 5h16v14H4zM4 9h16M8 5v14M16 5v14',
-  pdf: 'M5 4h6v6H5zM13 4h6v6h-6zM5 14h6v6H5zM13 14h6v6h-6z',
-  doc: 'M4 6h16M4 12h10M4 18h13',
-  sheet: 'M4 5h16v14H4zM4 10h16M4 15h16M10 5v14M16 5v14',
-};
+const ROUTE_STATE: Record<Status, RouteState> = { ready: 'ready', queued: 'waiting', converting: 'running', done: 'done', error: 'failed' };
 
-export function FileCard({ item, settings, onOption, onResetOptions, onTask, onTarget, onQuality, onConvert, onRemove, onEdit, onToProject, onUnlock, onQr }: Props) {
+export function FileCard({ item, settings, onOption, onResetOptions, onTask, onTarget, onQuality, onConvert, onRemove, onEdit, onToProject, onUnlock, onQr, alone = false }: Props) {
   const { t } = useI18n();
   const [showDetails, setShowDetails] = useState(false);
-  const [optsOpen, setOptsOpen] = useState(false);
+  const [optsOpen, setOptsOpen] = useState(alone);
 
   // this file's options: the settings that change its conversion, and the ones it overrides
   const fields = fieldsFor(item.kind, item.target);
@@ -94,9 +84,7 @@ export function FileCard({ item, settings, onOption, onResetOptions, onTask, onT
     (item.kind === 'image' || item.kind === 'pdf') && (item.target === 'jpeg' || item.target === 'webp');
   const huge = item.file.size > HUGE_FILE_BYTES;
   const large = !huge && item.file.size > LARGE_FILE_BYTES && item.kind !== 'image';
-  const isGif = item.kind === 'image' && (extOf(item.file.name) === 'gif' || item.file.type === 'image/gif');
   const locked = item.kind === 'pdf' && !!item.meta?.encrypted && !item.pdfPassword;
-  const editIcon = isGif ? EDIT_ICONS.gif : item.kind === 'image' ? EDIT_ICONS.image : item.kind === 'pdf' ? EDIT_ICONS.pdf : item.kind === 'doc' ? (docTypeOf(item.file) === 'sheet' ? EDIT_ICONS.sheet : EDIT_ICONS.doc) : EDIT_ICONS.media;
   const kindKey = item.kind === 'image' ? 'kindImage' : item.kind === 'audio' ? 'kindAudio' : item.kind === 'pdf' ? 'kindPdf' : item.kind === 'doc' ? 'kindDoc' : 'kindVideo';
 
   const editSummary: string[] = [];
@@ -114,6 +102,13 @@ export function FileCard({ item, settings, onOption, onResetOptions, onTask, onT
 
   const m = item.meta;
   const hasDetails = !!m;
+  // one line under the name: how big, how long, how many
+  const facts = [formatBytes(item.file.size)];
+  if (item.kind === 'pdf' && m?.pages != null) facts.push(t('pdfPagesN', { n: String(m.pages) }));
+  if (item.kind === 'doc' && m?.pages != null) facts.push(t('docSlidesN', { n: String(m.pages) }));
+  if (item.kind === 'doc' && m?.words != null) facts.push(t('docWordsN', { n: m.words.toLocaleString() }));
+  if (item.kind !== 'pdf' && m?.width != null && m?.height != null) facts.push(`${m.width}×${m.height}`);
+  if (m?.duration != null) facts.push(fmtDuration(m.duration));
   const projectType = projectTypeFor({ name: item.file.name, kind: item.kind, mime: item.file.type });
   const detailRows: [string, string][] = [];
   if (m) {
@@ -156,146 +151,140 @@ export function FileCard({ item, settings, onOption, onResetOptions, onTask, onT
     if (m.taken) detailRows.push([t('taken'), m.taken]);
   }
 
-  return (
-    <article className={`file-card kind-${item.kind} status-${item.status}`}>
-      <div className="fc-main">
-        {m?.preview ? (
-          <div className="fc-thumb" aria-hidden="true">
-            <img src={m.preview} alt="" loading="lazy" draggable={false} />
-          </div>
-        ) : (
-          <div className="fc-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24"><path d={KIND_ICONS[item.kind]} fill="currentColor" /></svg>
-          </div>
-        )}
+  // what the row can still say about the result: nothing yet, how far, how big, or that it failed
+  // a document's size says nothing about the result: 200 bytes of notes always become a "10000% larger" PDF
+  const verdict = item.status === 'done' && item.outSize != null && !item.edited && item.kind !== 'doc' ? sizeChange(item.file.size, item.outSize) : null;
+  const status =
+    item.status === 'converting' ? `${t('converting')} ${Math.round(item.progress * 100)}%`
+    : item.status === 'queued' ? t('queued')
+    : item.status === 'error' ? t('failed')
+    : item.status === 'done' ? (item.outSize != null ? formatBytes(item.outSize) : t('edited'))
+    : t('notConverted');
+  const outs = outputsFor(item.kind, item.file);
+  const canAdjust = fields.length > 0 || showQuality || suggestions.length > 0;
+  const routeName = `${sourceLabel(item.file.name) || t(kindKey)} → ${formatLabel(item.target)}`;
 
-        <div className="fc-meta">
-          <p className="fc-name" title={item.file.name}>{item.file.name}</p>
-          <p className="fc-info">
-            <span className="fc-kind">{t(kindKey)}</span>
-            <span className="fc-size">{formatBytes(item.file.size)}</span>
-            {item.kind === 'pdf' && m?.pages != null && (
-              <span className="fc-size">{t('pdfPagesN', { n: String(m.pages) })}</span>
-            )}
-            {item.kind === 'doc' && m?.pages != null && (
-              <span className="fc-size">{t('docSlidesN', { n: String(m.pages) })}</span>
-            )}
-            {item.kind === 'doc' && m?.words != null && (
-              <span className="fc-size">{t('docWordsN', { n: m.words.toLocaleString() })}</span>
-            )}
-            {item.kind !== 'pdf' && m?.width != null && m?.height != null && (
-              <span className="fc-size">{m.width}×{m.height}</span>
-            )}
-            {m?.duration != null && <span className="fc-size">{fmtDuration(m.duration)}</span>}
-            {item.kind === 'pdf' && item.meta?.encrypted && (
-              <span className={`fc-edited fc-lock${locked ? '' : ' open'}`}>{locked ? '🔒 ' : '🔓 '}{t(locked ? 'pdfEncrypted' : 'pdfUnlockedChip')}</span>
-            )}
-            {m?.qr && (
-              <button className="fc-edited fc-qr" title={m.qr} onClick={() => onQr(m.qr as string)}>
-                <svg viewBox="0 0 24 24" width="11" height="11" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2v2h-2zM16 18h2v2h-2z" fill="none" stroke="currentColor" strokeWidth="2" /></svg>
-                {' '}QR · {m.qr.length > 28 ? m.qr.slice(0, 28) + '…' : m.qr}
-              </button>
-            )}
-            {(editSummary.length > 0 || item.edited) && (
-              <span className="fc-edited">
-                {editSummary.length ? editSummary.join(' · ') : t('edited')}
-              </span>
-            )}
-          </p>
+  // less-used actions: one menu, so a row stays a row
+  const more: MoreMenuItem[] = [];
+  if (projectType) more.push({ key: 'project', label: t('openAsProject'), hint: t('tipOpenAsProject'), disabled: busy, onSelect: () => onToProject(item) });
+  if (item.status === 'done' && item.outUrl && item.kind === 'image') more.push({ key: 'copy', label: t('copyResult'), hint: t('copyResultTip'), onSelect: () => void copyResult() });
+  if (hasDetails) more.push({ key: 'details', label: t(showDetails ? 'detailsHide' : 'details'), hint: t('detailsTip'), onSelect: () => setShowDetails((v) => !v) });
+  more.push({ key: 'remove', label: t('remove'), hint: t('removeTip'), disabled: busy, onSelect: () => onRemove(item.id) });
+
+  return (
+    <article className={`file-card kind-${item.kind} status-${item.status}`} style={{ '--c': lineColor(lineOfFile(item.file.name, item.kind)) } as CSSProperties}>
+      <div className="fc-main">
+        <div className="fc-what">
+          {m?.preview ? (
+            <div className="fc-thumb" aria-hidden="true">
+              <img src={m.preview} alt="" loading="lazy" draggable={false} />
+            </div>
+          ) : (
+            <div className="fc-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d={KIND_ICONS[item.kind]} fill="currentColor" fillRule="evenodd" /></svg>
+            </div>
+          )}
+          <div className="fc-meta">
+            <p className="fc-name" title={item.file.name}>{item.file.name}</p>
+            <p className="fc-info">
+              {facts.join(' · ')}
+              {item.kind === 'pdf' && m?.encrypted && (
+                <span className={`fc-tag${locked ? ' warn' : ''}`}>{t(locked ? 'pdfEncrypted' : 'pdfUnlockedChip')}</span>
+              )}
+              {(editSummary.length > 0 || item.edited) && (
+                <span className="fc-tag">{editSummary.length ? editSummary.join(' · ') : t('edited')}</span>
+              )}
+              {m?.qr && (
+                <button type="button" className="fc-tag fc-qr" title={m.qr} onClick={() => onQr(m.qr as string)}>
+                  QR · {m.qr.length > 28 ? m.qr.slice(0, 28) + '…' : m.qr}
+                </button>
+              )}
+            </p>
+          </div>
         </div>
+
+        <div className="fc-route">
+          <b className="fc-from">{sourceLabel(item.file.name) || t(kindKey)}</b>
+          <RouteLine from={lineOfFile(item.file.name, item.kind)} to={lineOf(item.target)} state={ROUTE_STATE[item.status]} progress={item.progress} label={`${routeName}: ${status}`} />
+          <select className="fc-target" aria-label={t('targetLabel')} value={item.target} disabled={busy} onChange={(e) => onTarget(item.id, e.target.value)}>
+            {outs.map((o) => <option key={o} value={o}>{formatLabel(o)}</option>)}
+          </select>
+        </div>
+
+        <p className={`fc-status${verdict ? ` sc-${verdict.dir}` : ''}`}>
+          <b>{copied ? t('copied') : status}</b>
+          {verdict && <span>{verdict.dir === 'same' ? t('sizeSame') : verdict.dir === 'smaller' ? t('sizeSmaller', { pct: String(verdict.savedPct) }) : t('sizeLarger', { pct: String(-verdict.savedPct) })}</span>}
+          {verdict && item.outSize != null && <Meter value={item.outSize} max={Math.max(item.file.size, item.outSize)} label={`${formatBytes(item.file.size)} → ${formatBytes(item.outSize)}`} />}
+        </p>
 
         <div className="fc-controls">
-          <button
-            className="btn btn-ghost btn-sm fc-edit"
-            disabled={busy}
-            onClick={() => (locked ? onUnlock(item.id) : onEdit(item.id))}
-          >
-            <svg viewBox="0 0 24 24" width="14" height="14"><path d={editIcon} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
-            {t('edit')}
-          </button>
-          {projectType && (
-            <button className="btn btn-ghost btn-sm fc-edit" disabled={busy} title={t('tipOpenAsProject')} onClick={() => onToProject(item)}>
-              <TypeGlyph type={projectType} size={14} />
-              {t('openAsProject')}
-            </button>
-          )}
-
-          <label className="fc-target">
-            <span>{t('targetLabel')}</span>
-            <select
-              value={item.target}
-              disabled={busy}
-              onChange={(e) => onTarget(item.id, e.target.value)}
-            >
-              {outputsFor(item.kind, item.file).map((o) => (
-                <option key={o} value={o}>{o.toUpperCase()}</option>
-              ))}
-            </select>
-          </label>
-
-          {/* phone replaces the select with a chip row — the native dropdown's
-              popup covered the card's convert/quality controls (looked broken) */}
-          <div className="fc-chips" role="radiogroup" aria-label={t('targetLabel')}>
-            <span className="fc-chips-label">{t('targetLabel')}</span>
-            {outputsFor(item.kind, item.file).map((o) => (
-              <button
-                key={o}
-                className={`fc-chip${item.target === o ? ' active' : ''}`}
-                disabled={busy}
-                onClick={() => onTarget(item.id, o)}
-              >
-                {o.toUpperCase()}
-              </button>
-            ))}
-          </div>
-
           {item.status === 'done' && item.outUrl ? (
-            <a className="btn btn-accent" href={item.outUrl} download={item.outName}>
-              {t('download')}
-              {item.outSize != null && <span className="btn-sub">{formatBytes(item.outSize)}</span>}
-            </a>
+            <a className="btn btn-accent" href={item.outUrl} download={item.outName}>{t('download')}</a>
           ) : locked ? (
-            <button className="btn btn-accent" disabled={busy} onClick={() => onUnlock(item.id)}>
-              🔒 {t('pdfUnlock')}
-            </button>
+            <button type="button" className="btn btn-strong" disabled={busy} onClick={() => onUnlock(item.id)}>{t('pdfUnlock')}</button>
           ) : (
-            <button
-              className="btn btn-accent"
-              disabled={busy}
-              onClick={() => onConvert(item.id)}
-            >
-              {item.status === 'converting' ? t('converting') : item.status === 'queued' ? t('queued') : item.status === 'error' ? t('retry') : t('convert')}
+            <button type="button" className={`btn ${alone ? 'btn-accent' : 'btn-strong'}`} disabled={busy} onClick={() => onConvert(item.id)}>
+              {t(item.status === 'error' ? 'retry' : 'convert')}
             </button>
           )}
-
-          {item.status === 'done' && item.outUrl && item.kind === 'image' && (
-            <button
-              className="btn btn-ghost fc-remove"
-              onClick={() => void copyResult()}
-              title={copied ? t('copied') : t('copyResult')}
-              aria-label={t('copyResult')}
-            >
-              {copied ? (
-                <svg viewBox="0 0 24 24" width="16" height="16"><path d="M5 13l4 4L19 7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
-              ) : (
-                <svg viewBox="0 0 24 24" width="16" height="16"><rect x="9" y="9" width="11" height="11" rx="2" fill="none" stroke="currentColor" strokeWidth="1.8" /><path d="M5 15V6a2 2 0 0 1 2-2h9" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
-              )}
-            </button>
+          <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => (locked ? onUnlock(item.id) : onEdit(item.id))}>{t('edit')}</button>
+          {canAdjust && (
+            <button type="button" className={`btn btn-quiet fc-adjust${optsOpen ? ' on' : ''}`} aria-expanded={optsOpen} disabled={busy} onClick={() => setOptsOpen((v) => !v)}>{t('optionsAdjust')}</button>
           )}
-
-          {/* less-used actions: one menu instead of two more buttons in the row */}
-          {hasDetails && (
-            <MoreMenu
-              label={t('more')}
-              items={[{ key: 'details', label: t(showDetails ? 'detailsHide' : 'details'), hint: t('detailsTip'), onSelect: () => setShowDetails((v) => !v) }]}
-            />
-          )}
-
-          <button className="btn btn-ghost fc-remove" disabled={busy} onClick={() => onRemove(item.id)} aria-label={t('remove')}>
-            <svg viewBox="0 0 24 24" width="16" height="16"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
-          </button>
+          <MoreMenu label={t('more')} items={more} />
         </div>
       </div>
+
+      {/* what this file does differently from the defaults: always in sight, one click to undo */}
+      {overrides.length > 0 && (
+        <div className="fc-overrides">
+          {overrides.map((f) => (
+            <span className="fc-opt-chip" key={f.key}>
+              {t(f.labelKey)}：{showValue(f, eff[f.key], t)}
+              <button type="button" disabled={busy} aria-label={t('optionReset', { name: t(f.labelKey) })} title={t('optionReset', { name: t(f.labelKey) })} onClick={() => onOption(item.id, f.key, settings[f.key])}>×</button>
+            </span>
+          ))}
+          {overrides.length > 1 && <button type="button" className="link-btn" disabled={busy} onClick={() => onResetOptions(item.id)}>{t('optionsResetAll')}</button>}
+        </div>
+      )}
+
+      {canAdjust && optsOpen && (
+        <div className="fc-opts">
+          {suggestions.length > 0 && (
+            <div className="fc-tasks" role="group" aria-label={t('tasksOften')}>
+              <b>{t('tasksOften')}</b>
+              {suggestions.map((task) => (
+                <button
+                  key={task.id}
+                  type="button"
+                  className={`btn btn-sm btn-ghost fc-task${taskActive(task, item, settings) ? ' on' : ''}`}
+                  aria-pressed={task.run === 'convert' ? taskActive(task, item, settings) : undefined}
+                  disabled={busy}
+                  title={t(`task_${task.id}_d`)}
+                  onClick={() => onTask(item.id, task.id)}
+                >
+                  {t(`task_${task.id}`)}
+                </button>
+              ))}
+            </div>
+          )}
+          {showQuality && (
+            <label className="fc-quality">
+              <b>{t('quality')}</b>
+              <input type="range" min={MIN_QUALITY} max={1} step={0.01} value={item.quality} disabled={busy} onChange={(e) => onQuality(item.id, Number(e.target.value))} />
+              <span>{Math.round(item.quality * 100)}%</span>
+            </label>
+          )}
+          {fields.length > 0 && (
+            <div className="sp-grid">
+              {fields.filter((f) => f.visible?.(eff) ?? true).map((f) => (
+                <SettingControl key={f.key} field={f} settings={eff} onChange={(key, value) => onOption(item.id, key, value)} />
+              ))}
+            </div>
+          )}
+          {item.outSize != null && verdict && <SizeCompare before={item.file.size} after={item.outSize} target={sizeTarget} />}
+        </div>
+      )}
 
       {showDetails && hasDetails && (
         <dl className="fc-details">
@@ -310,98 +299,14 @@ export function FileCard({ item, settings, onOption, onResetOptions, onTask, onT
               <dt>{t('location')}</dt>
               <dd>
                 {m.gps.lat.toFixed(5)}, {m.gps.lon.toFixed(5)}{' '}
-                <a
-                  href={`https://www.google.com/maps?q=${m.gps.lat},${m.gps.lon}`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {t('openMap')} ↗
-                </a>
+                <a href={`https://www.google.com/maps?q=${m.gps.lat},${m.gps.lon}`} target="_blank" rel="noreferrer">{t('openMap')} ↗</a>
               </dd>
             </div>
           )}
         </dl>
       )}
 
-      {suggestions.length > 0 && (
-        <div className="fc-tasks">
-          <span className="fc-optrow-label">{t('tasksOften')}</span>
-          {suggestions.map((task) => (
-            <button
-              key={task.id}
-              className={`fc-task${taskActive(task, item, settings) ? ' active' : ''}`}
-              aria-pressed={task.run === 'convert' ? taskActive(task, item, settings) : undefined}
-              disabled={busy}
-              title={t(`task_${task.id}_d`)}
-              onClick={() => onTask(item.id, task.id)}
-            >
-              {t(`task_${task.id}`)}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {/* options of THIS file: what it overrides, and the controls to change them */}
-      {fields.length > 0 && (
-        <div className="fc-optrow">
-          <span className="fc-optrow-label">{t('optionsLabel')}</span>
-          {overrides.length === 0 ? (
-            <span className="fc-opt-default">{t('optionsDefault')}</span>
-          ) : (
-            overrides.map((f) => (
-              <span className="fc-opt-chip" key={f.key}>
-                {t(f.labelKey)}：{showValue(f, eff[f.key], t)}
-                <button disabled={busy} aria-label={t('optionReset', { name: t(f.labelKey) })} title={t('optionReset', { name: t(f.labelKey) })} onClick={() => onOption(item.id, f.key, settings[f.key])}>×</button>
-              </span>
-            ))
-          )}
-          <button className="fc-opt-toggle" aria-expanded={optsOpen} disabled={busy} onClick={() => setOptsOpen((v) => !v)}>
-            {t(optsOpen ? 'optionsHide' : 'optionsAdjust')}
-          </button>
-          {overrides.length > 1 && (
-            <button className="fc-opt-toggle" disabled={busy} onClick={() => onResetOptions(item.id)}>{t('optionsResetAll')}</button>
-          )}
-        </div>
-      )}
-      {optsOpen && fields.length > 0 && (
-        <div className="fc-opts sp-grid">
-          {fields.filter((f) => f.visible?.(eff) ?? true).map((f) => (
-            <SettingControl key={f.key} field={f} settings={eff} onChange={(key, value) => onOption(item.id, key, value)} />
-          ))}
-        </div>
-      )}
-
-      {showQuality && (
-        <div className="fc-quality">
-          <span>{t('quality')}</span>
-          <input
-            type="range"
-            min={MIN_QUALITY}
-            max={1}
-            step={0.01}
-            value={item.quality}
-            disabled={busy}
-            onChange={(e) => onQuality(item.id, Number(e.target.value))}
-          />
-          <span className="fc-quality-val">{Math.round(item.quality * 100)}%</span>
-        </div>
-      )}
-
-      {item.status === 'done' && item.outSize != null && !item.edited && (
-        <SizeCompare before={item.file.size} after={item.outSize} target={sizeTarget} />
-      )}
-
-      {item.status === 'converting' && item.kind !== 'image' && (
-        <div className="fc-progress-row">
-          <div className="fc-progress">
-            <div className="fc-bar" style={{ width: `${Math.round(item.progress * 100)}%` }} />
-          </div>
-          <span className="fc-pct">{Math.round(item.progress * 100)}%</span>
-        </div>
-      )}
-
       {item.status === 'error' && <p className="fc-error">{t(item.error ?? 'failed')}</p>}
-
       {huge && <p className="fc-warn danger">{t('warnHuge')}</p>}
       {large && <p className="fc-warn">{t('warnLarge', { size: formatBytes(item.file.size) })}</p>}
     </article>
