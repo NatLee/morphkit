@@ -21,14 +21,12 @@ import { DocEditor } from './components/DocEditor';
 import { QrTool } from './components/QrTool';
 import { SheetEditor } from './components/SheetEditor';
 import { LANGS, useI18n } from './i18n';
-import { KINDS, defaultTarget, detectKind, docTypeOf, extOf, formatBytes, outputFileName, PDF_TEXT_OUTPUTS, SLOW_IMAGE_OUTPUTS } from './lib/formats';
-import { convertImage, convertToIco } from './lib/imageConvert';
-import { convertAnimImage } from './lib/animImage';
-import { convertMedia, isEngineReady } from './lib/ffmpegClient';
+import { KINDS, defaultTarget, detectKind, docTypeOf, extOf, formatBytes, outputFileName, SLOW_IMAGE_OUTPUTS } from './lib/formats';
+import { convertFile, type EngineState } from './lib/convertFile';
+import { downloadBlob } from './lib/download';
 import { extractMeta } from './lib/metadata';
-import { convertDoc } from './lib/docs';
-import { imageToText, OCR_HOST, OCR_LANGS, ocrLangs, withOcr, type OcrConsent, type OcrLang } from './lib/ocr';
-import { closePdf, imageToPdf, mergeToPdf, openPdf, PdfPasswordError, pdfToImages, pdfToText, rasterizePdf } from './lib/pdf';
+import { OCR_HOST, OCR_LANGS, type OcrConsent, type OcrLang } from './lib/ocr';
+import { closePdf, mergeToPdf, openPdf, PdfPasswordError } from './lib/pdf';
 import { loadSettings, saveSettings, type Settings } from './lib/settings';
 import { effectiveSettings, withOption, type SettingValue } from './lib/settingFields';
 import { applyTask, taskById, taskFits, taskName, type PdfExportPreset, type Task } from './lib/tasks';
@@ -42,7 +40,6 @@ import type { Item, MediaEdit } from './types';
 let uid = 0;
 /** i18n keys of the file-kind names (the kind a task waits for). */
 const KIND_NAME: Record<string, string> = { image: 'kindImage', audio: 'kindAudio', video: 'kindVideo', pdf: 'kindPdf', doc: 'kindDoc', other: 'taskOther' };
-type EngineState = 'idle' | 'loading' | 'ready' | 'error';
 
 /** 'auto' follows the OS (app-like default); light/dark are manual overrides. */
 type ThemePref = 'auto' | 'light' | 'dark';
@@ -229,81 +226,21 @@ export default function App() {
     const item = itemsRef.current.find((i) => i.id === id);
     if (!item) return;
     patch(id, { status: 'converting', progress: 0, outUrl: undefined, error: undefined });
-    // the defaults, with this file's own options on top
-    const s = effectiveSettings(settingsRef.current, item.opts);
     try {
-      let blob: Blob;
-      let outName = outputFileName(item.file.name, item.target);
-      if (item.kind === 'doc') {
-        // documents: html intermediate → md/txt/html/docx/pdf/png, sheets → csv/xlsx/json
-        const r = await convertDoc(item.file, item.target, (p) => patch(id, { progress: p }), { pdfText: s.docPdfText, pageSize: s.docPageSize, fontSize: s.docFontSize });
-        blob = r.blob;
-        if (r.multi) outName = outName.replace(/\.[^.]+$/, '.zip');
-      } else if (item.kind === 'pdf') {
-        // pdf.js render / text extraction / pdf-lib re-save — no ffmpeg involved
-        const onP = (p: number) => patch(id, { progress: p });
-        const pw = item.pdfPassword;
-        const enc = !!item.meta?.encrypted;
-        // text layer per page; scanned pages are read by OCR (asks before its first download)
-        const readText = (onTextP: (p: number) => void) =>
-          withOcr(ocrLangs(s.ocrLang, lang), askOcr, (read) => pdfToText(item.file, onTextP, pw, read));
-        if (item.target === 'txt') blob = await readText(onP);
-        else if (PDF_TEXT_OUTPUTS.has(item.target)) {
-          // text export: paragraphs from the page text, re-flowed through the doc pipeline
-          const txt = await (await readText((p) => onP(p * 0.6))).text();
-          const { convertDoc: cd } = await import('./lib/docs');
-          blob = (await cd(new File([txt], item.file.name.replace(/\.pdf$/i, '.txt'), { type: 'text/plain' }), item.target, (p) => onP(0.6 + p * 0.4))).blob;
-        }
-        else if (item.target === 'pdf') {
-          try {
-            blob = await mergeToPdf([{ file: item.file, password: pw, encrypted: enc }], onP);
-          } catch (e) {
-            if (e instanceof PdfPasswordError) throw e;
-            blob = await rasterizePdf(item.file, pw, onP); // plan B: qpdf couldn't decrypt
-          }
-        } else {
-          const r = await pdfToImages(item.file, item.target as 'png' | 'jpeg' | 'webp', item.quality, s.imageMaxDim, onP, pw, s.pdfImageScale);
-          blob = r.blob;
-          if (r.multi) outName = outName.replace(/\.[^.]+$/, '.zip'); // one file per page
-        }
-      } else if (item.kind === 'image') {
-        if (item.target === 'pdf') {
-          blob = await imageToPdf(item.file);
-        } else if (item.target === 'apng' || item.target === 'gif') {
-          // animated pipeline — keeps every frame; APNG preserves alpha
-          blob = await convertAnimImage(item.file, item.target);
-        } else if (item.target === 'ico') {
-          blob = await convertToIco(item.file);
-        } else if (item.target === 'txt') {
-          blob = await imageToText(item.file, ocrLangs(s.ocrLang, lang), askOcr, (p) => patch(id, { progress: p }));
-        } else {
-          blob = await convertImage(
-            item.file,
-            item.target as 'png' | 'jpeg' | 'webp',
-            item.quality,
-            s.imageMaxDim,
-            s.imageTargetSize
-          );
-        }
-      } else {
-        if (!isEngineReady()) setEngine('loading');
-        try {
-          blob = await convertMedia(
-            item.file,
-            item.target,
-            s,
-            item.edit,
-            (p) => patch(id, { progress: p }),
-            (received, total) => setEngineDl({ received, total }),
-            { maxBytes: s.videoTargetSize, duration: item.meta?.duration }
-          );
-          setEngine('ready');
-          setEngineDl(null);
-        } catch (e) {
-          if (!isEngineReady()) { setEngine('error'); setEngineDl(null); }
-          throw e;
-        }
-      }
+      const { blob, multi } = await convertFile(item.file, item.kind, item.target, {
+        settings: effectiveSettings(settingsRef.current, item.opts), // the defaults, with this file's own options on top
+        quality: item.quality,
+        lang,
+        askOcr,
+        edit: item.edit,
+        duration: item.meta?.duration,
+        password: item.pdfPassword,
+        encrypted: item.meta?.encrypted,
+        onProgress: (p) => patch(id, { progress: p }),
+        onEngine: (state) => { setEngine(state); if (state !== 'loading') setEngineDl(null); },
+        onEngineDownload: (received, total) => setEngineDl({ received, total }),
+      });
+      const outName = outputFileName(item.file.name, multi ? 'zip' : item.target);
       patch(id, {
         status: 'done',
         progress: 1,
@@ -420,12 +357,7 @@ export default function App() {
     setMerging(true);
     try {
       const blob = await mergeToPdf(src);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'morphkit-merged.pdf';
-      a.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+      downloadBlob(blob, 'morphkit-merged.pdf');
     } catch { /* undecodable input — nothing to download */ } finally {
       setMerging(false);
     }
@@ -443,12 +375,7 @@ export default function App() {
       entries[name] = new Uint8Array(buf);
     }
     const zipped = zipSync(entries);
-    const url = URL.createObjectURL(new Blob([zipped.slice()], { type: 'application/zip' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'morphkit.zip';
-    a.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+    downloadBlob(new Blob([zipped.slice()], { type: 'application/zip' }), 'morphkit.zip');
   };
 
   // global paste: Ctrl+V with a file (e.g. a screenshot) adds it to the list

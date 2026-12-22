@@ -87,9 +87,11 @@ and i18n key or `{placeholder}` gaps. Rules, triggers, and rationale: `docs/clau
 | File | Role |
 |---|---|
 | `lib/formats.ts` | Kind detection (`image\|audio\|video\|pdf\|doc`; images include heic/heif), `SOURCE_TARGET` (a source's natural first output: gif↔apng, heic→jpeg), `EXTENSIONS` (every accepted extension by kind; `ACCEPT` and the home panel read it) + `SAME_FORMAT` (jpeg→jpg …), output lists — the single registry the UI derives from (image outs include `pdf`, `ico` and `txt` = OCR, `SLOW_IMAGE_OUTPUTS` queue like media; `VIDEO_OUTPUTS` = mp4/webm/mov/mkv/gif + every audio output; `PDF_OUTPUTS` png/jpeg/webp/txt/docx/md/html/pdf; documents: `docTypeOf` → `DOC_OUTPUTS[type]` via `docOutputs(file)` — `outputsFor(kind, file)` needs the file for docs), `formatLabel` (jpeg → JPG), `ACCEPT` for file pickers, default targets (gif→apng, apng→gif, pdf→png, doc→first output), size thresholds, mime map |
+| `lib/convertFile.ts` | `convertFile(file, kind, target, ctx)`: the ONE place that picks the pipeline for a format (doc / pdf / image / ffmpeg), incl. OCR consent, engine state callbacks and the PDF plan B. App's `runConvert` keeps only the item state |
+| `lib/download.ts` | `downloadBlob(blob, name)` (every download goes through it) and `safeFileName` |
 | `lib/settings.ts` | Persisted Settings (localStorage `morphkit-settings`) — the defaults for new files |
 | `lib/settingFields.ts` | The ONE description of every setting: label, control, hint and `applies(kind, target)` = the conversions it changes. `fieldsFor`, `effectiveSettings(defaults, item.opts)`, `withOption` (an override equal to the default is dropped), `activeOverrides`, `showValue`. Invariant 33 |
-| `lib/formatMap.ts` | What the home panel shows, derived from the registries: `formatRows` (one row per kind, per document sub-type `DOC_TYPES`; inputs from `EXTENSIONS` with `SAME_FORMAT` merged), `inputsOf`/`outputsOf`/`allOutputs`, `needsFor` (browser / engine / ocr / ocrScans / fonts — mirrors runConvert), `describeKey` (`fmt_<target>` or a kind-specific key), `optionsFor` (= `fieldsFor` label keys), `tasksFor`, `searchFormats` |
+| `lib/formatMap.ts` | What the home panel shows, derived from the registries: `formatRows` (one row per kind, per document sub-type `DOC_TYPES`; inputs from `EXTENSIONS` with `SAME_FORMAT` merged), `inputsOf`/`outputsOf`/`allOutputs`, `needsFor` (browser / engine / ocr / ocrScans / fonts — mirrors convertFile), `describeKey` (`fmt_<target>` or a kind-specific key), `optionsFor` (= `fieldsFor` label keys), `tasksFor`, `searchFormats` |
 | `lib/kindIcons.ts` | `KIND_ICONS`: one 24px path per file kind, drawn by the file cards, the project list and the home panel |
 | `lib/tasks.ts` | "I want to…" registry: each `Task` is a preset over what the app already does — convert (target and/or per-file opts), editor (optionally a PDF export option), batch (merge), tool (QR). `suggestionsFor` (card chips), `taskFits`, `taskActive` (derived, nothing stored), `applyTask`, `filterTasks`; `formatTask(kind, target)` = a "convert to …" pick from the home panel (id `to-<kind>-<target>`, resolved by `taskById`), `taskName` (its own strings or "Convert to MP3"). Invariant 34 |
 | `lib/sizeStats.ts` | Arithmetic behind the size pictures: `sizeChange`, `compareBars`, `shares`, `sumBy`, `usedPct` (label; "<0.1" for tiny real use, never rounded up) |
@@ -211,7 +213,7 @@ and i18n key or `{placeholder}` gaps. Rules, triggers, and rationale: `docs/clau
     inline editor (Image/Gif/Pdf/Doc) listens while inline; the editors' `.ed-foot` is hidden in
     focus but stays in the DOM so `:has()` mirrors mounted/disabled state onto `.st-save`.
 25. **PDF**: `Kind` includes `'pdf'` — every `kind` switch needs a pdf arm (FileCard icons/labels,
-    `extractMeta`, `runConvert`, editor routing, Studio `TYPE_META`/`primaryAsset`/`pseudoItem`).
+    `extractMeta`, `convertFile`, editor routing, Studio `TYPE_META`/`primaryAsset`/`pseudoItem`).
     PDFs are a Studio type (`pdfAssetId`; inline PdfEditor writes back via `replaceAssetBlob` like
     GIF, split-to-ZIP is hidden inline). pdf.js, pdf-lib and qpdf-wasm are lazy `import()`s — never
     import them statically or the main bundle grows ~3 MB. `PDFDocumentProxy` has no `destroy()`: use
@@ -278,7 +280,7 @@ and i18n key or `{placeholder}` gaps. Rules, triggers, and rationale: `docs/clau
     flattened onto white before reading (Tesseract sees transparent as black). Chinese/Japanese set
     `preserve_interword_spaces` or every character comes out space-separated.
 33. **Settings are defaults; a file may override them** (`Item.opts: Partial<Settings>`). A conversion
-    reads `effectiveSettings(settingsRef.current, item.opts)` — inside `runConvert` never read
+    reads `effectiveSettings(settingsRef.current, item.opts)`, handed to `convertFile` as `ctx.settings` — never read
     `settingsRef.current` directly (only the worker count is app-wide). A field's `applies(kind, target)`
     in lib/settingFields MUST say the same as the conversion code that reads the setting (it uses the
     same constants: `AUDIO_OUTPUTS`, `AV_TARGETS`, `H264_TARGETS` (mp4/mov/mkv: one H.264 + AAC encode, the encoder speed applies), `ART_CAPABLE`, `RASTER_OUTPUTS`, `PDF_TEXT_OUTPUTS`),

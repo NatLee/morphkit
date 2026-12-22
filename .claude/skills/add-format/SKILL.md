@@ -27,14 +27,14 @@ Read `docs/claude/libs.md` (formats.ts + ffmpegClient/animImage/imageConvert sec
      (`ART_CAPABLE` — only add if the container truly supports attached_pic; WAV/OGG must NOT),
      and bitrate/quality flags (`rateOpts` — note vorbis inversion, native aac has no usable VBR).
    - Canvas-based (static image): extend `convertImage` target union in `src/lib/imageConvert.ts`
-     (browser `toBlob` must support the MIME) + App `runConvert` routing.
+     (browser `toBlob` must support the MIME) + routing in `src/lib/convertFile.ts`.
    - PDF-based (pdf ⇄ image/text): extend `src/lib/pdf.ts` (`pdfToImages` / `pdfToText` /
      `buildPdf`) + `PDF_OUTPUTS`; pdf.js and pdf-lib stay lazy `import()`s (invariant 25).
    - Document-based (docx/pptx/md/html/txt/csv/xlsx/json): extend `convertDoc` in `src/lib/docs.ts`
      (+ `docOutputs`/`docTypeOf` in formats.ts). New targets usually mean one more `htmlTo*` writer.
    - Frame-based (animated): extend `convertAnimImage` in `src/lib/animImage.ts`. Keep-alpha GIF
      output MUST use `rgba4444` + `transparent: true` + `dispose: 2` (invariant 4).
-3. `src/App.tsx` `runConvert` — make sure the new target reaches the right converter
+3. `src/lib/convertFile.ts` — make sure the new target reaches the right converter
    (apng/gif images route to `convertAnimImage`, NOT ffmpeg).
 4. Overview: the in-app FormatMatrix derives its OUT chips from formats.ts (nothing to do there; IN
    chips are a hand-picked short list). The README picture is drawn from `docs/images/formats.html`:
@@ -48,7 +48,7 @@ Read `docs/claude/libs.md` (formats.ts + ffmpegClient/animImage/imageConvert sec
 
 - [ ] formats.ts registry (outputs/mime/default/filename)
 - [ ] Conversion branch (ffmpeg buildArgs case | imageConvert | animImage | pdf.ts | docs.ts)
-- [ ] App runConvert routing correct
+- [ ] convertFile routing correct (tests/convertFile.test.ts runs every offered format)
 - [ ] formats.html ROWS + both formats-*.webp re-rendered
 - [ ] README format lists and `docs/images/formats-*.webp` still true
 - [ ] Tests; `npx tsc` and `npm test` clean
