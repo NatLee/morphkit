@@ -13,46 +13,53 @@
   The IN lists are a short pick; the app's full list is the home panel's "All formats" table (lib/formatMap).
 -->
 <html><head><meta charset="utf-8">
-<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@500&family=Noto+Sans+TC:wght@500;700&display=block" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700;800&family=Noto+Sans+TC:wght@500;700&display=block" rel="stylesheet">
 <style>
-  :root { --bg:#0a0e1c; --raised:#161d33; --line:rgba(145,175,255,.17); --ink:#e8edff; --dim:#a6b2d8; --faint:#67729b; }
-  * { box-sizing: border-box; margin: 0; }
+  :root { --bg: #eef0f2; --raised: #fff; --ink: #15181c; --dim: #545b65; --sign: #15181c; --accent: #ffcb05; }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; }
   html, body { width: 1400px; height: 920px; overflow: hidden; }
-  body { display: flex; flex-direction: column; background: var(--bg); color: var(--ink); font-family: 'IBM Plex Sans', 'Noto Sans TC', sans-serif; padding: 44px 52px 40px;
-    background-image: linear-gradient(rgba(145,175,255,.05) 1px, transparent 1px), linear-gradient(90deg, rgba(145,175,255,.05) 1px, transparent 1px); background-size: 28px 28px; }
-  header { display: flex; align-items: baseline; gap: 18px; margin-bottom: 26px; }
-  h1 { font-family: 'Chakra Petch', 'Noto Sans TC', sans-serif; font-size: 38px; letter-spacing: .5px; }
-  h1 b { color: #38dfff; }
-  header p { color: var(--dim); font-size: 18px; }
-  .row { display: grid; grid-template-columns: 190px 1fr 46px 1fr; align-items: center; gap: 18px; padding: 16px 22px; margin-bottom: 12px;
-    background: rgba(22,29,51,.92); border: 1px solid var(--line); border-left: 4px solid var(--c); border-radius: 10px; }
-  .kind { display: flex; align-items: center; gap: 12px; font-family: 'Chakra Petch', 'Noto Sans TC', sans-serif; font-size: 22px; font-weight: 700; color: var(--c); }
-  .kind svg { width: 30px; height: 30px; flex: none; }
-  .chips { display: flex; flex-wrap: wrap; gap: 7px; }
-  .chip { font-family: 'IBM Plex Mono', monospace; font-weight: 600; font-size: 14px; padding: 4px 9px; border-radius: 6px; border: 1px solid var(--line); color: var(--dim); background: rgba(4,6,15,.5); }
-  .out .chip { color: var(--c); border-color: color-mix(in srgb, var(--c) 55%, transparent); background: color-mix(in srgb, var(--c) 10%, transparent); }
-  .arrow { color: var(--faint); font-size: 26px; text-align: center; }
-  .lbl { font-family: 'IBM Plex Mono', monospace; font-size: 11px; letter-spacing: 1.5px; color: var(--faint); text-transform: uppercase; margin-bottom: 6px; }
-  .edit { grid-column: 2 / 5; color: var(--faint); font-size: 14px; margin-top: -4px; }
-  .edit b { color: var(--dim); font-weight: 500; }
-  footer { display: flex; gap: 26px; margin-top: auto; color: var(--dim); font-size: 16px; }
-  footer span::before { content: '◆ '; color: #38dfff; }
+  body { display: flex; flex-direction: column; background: var(--raised); color: var(--ink); font-family: Barlow, 'Noto Sans TC', sans-serif; font-weight: 500; }
+  header { display: flex; align-items: center; gap: 20px; height: 84px; padding: 0 44px; background: var(--sign); color: #fff; }
+  header svg { width: 62px; }
+  h1 { font-size: 34px; font-weight: 800; }
+  header p { font-size: 21px; color: #b9c0c9; }
+  .cols, .row { display: grid; grid-template-columns: 172px 462px 1fr; margin: 0 44px; }
+  .cols { padding: 20px 0 0; font-size: 18px; font-weight: 700; }
+  .row { flex: 1; align-content: center; row-gap: 8px; }
+  .row + .row { border-top: 1px solid #d3d8dd; }
+  .kind { display: flex; align-items: center; gap: 10px; align-self: start; justify-self: start; height: 44px; padding: 0 16px 0 10px; border-radius: 4px; background: var(--c); color: #fff; font-size: 20px; font-weight: 700; }
+  .kind svg { width: 26px; height: 26px; }
+  /* one line: ticks for what goes in, the square station where you change, round stops for what comes out */
+  .line { position: relative; display: grid; grid-auto-flow: column; height: 66px; }
+  .line::before { content: ''; position: absolute; left: 0; right: 0; top: 17px; height: 10px; background: var(--c); }
+  .in { grid-auto-columns: 54px; padding-left: 14px; }
+  .in::before { left: 0; }
+  .out { grid-auto-columns: 62px; justify-content: start; padding-left: 48px; }
+  .out::before { right: auto; width: calc(48px + (var(--n) - 1) * 62px + 8px); }
+  .out::after { content: ''; position: absolute; left: -16px; top: 6px; width: 32px; height: 32px; border: 7px solid var(--ink); border-radius: 5px; background: var(--raised); }
+  .line span { position: relative; padding-top: 40px; font-size: 16px; font-weight: 700; white-space: nowrap; }
+  .in span::before { content: ''; position: absolute; left: 6px; top: 27px; width: 8px; height: 9px; background: var(--c); }
+  .out span::before { content: ''; position: absolute; left: 0; top: 11px; width: 22px; height: 22px; border: 5px solid var(--c); border-radius: 50%; background: var(--raised); }
+  .edit { grid-column: 2 / 4; padding-left: 14px; color: var(--dim); font-size: 16px; }
+  .edit b { color: var(--ink); font-weight: 700; }
+  footer { display: flex; gap: 40px; padding: 16px 44px 17px; background: var(--accent); font-size: 18px; font-weight: 700; }
 </style></head>
 <body>
-<header><h1>Morph<b>Kit</b></h1><p id="sub"></p></header>
-<main id="rows"></main>
+<header><svg viewBox="0 0 34 14"><path d="M6 7h22" stroke="#ffcb05" stroke-width="5"/><circle cx="6.5" cy="7" r="4.5" fill="#15181c" stroke="#fff" stroke-width="3"/><rect x="23" y="2.5" width="9" height="9" fill="#15181c" stroke="#fff" stroke-width="3"/></svg><h1>MorphKit</h1><p id="sub"></p></header>
+<div class="cols" id="cols"></div>
+<main id="rows" style="display: contents"></main>
 <footer id="foot"></footer>
 <script>
 const L = location.hash === '#zh' ? 'zh' : 'en';
 const T = {
-  en: { sub: 'What converts to what — all inside the browser', in: 'in', out: 'out', edit: 'Edit:',
+  en: { sub: 'What converts to what, all inside your browser', in: 'You have', out: 'It becomes', edit: 'Edit:',
         kinds: ['Images', 'Audio', 'Video', 'PDF', 'Documents'],
         edits: ['layers, pen, shapes, text, crop, magic-wand background removal · GIF/APNG frames & captions',
                 'trim, volume, speed · multi-track mixer in projects', 'trim, speed, rotate, mute or replace audio',
                 'reorder, rotate, draw, notes, watermark, page numbers, compress, merge, split, AES-256',
                 'Markdown editor with live preview · spreadsheet grid editor'],
         foot: ['No uploads, no server', 'Installable as an app (PWA)', 'Fit to a file size', 'English · 中文 · 日本語'] },
-  zh: { sub: '能轉哪些格式 — 全部在瀏覽器裡完成', in: '輸入', out: '輸出', edit: '可編輯：',
+  zh: { sub: '能轉哪些格式，全部在瀏覽器裡完成', in: '手上的檔案', out: '可以變成', edit: '可編輯：',
         kinds: ['圖片', '音訊', '影片', 'PDF', '文件'],
         edits: ['圖層、畫筆、形狀、文字、裁切、魔術棒去背 · GIF/APNG 逐格編輯與字幕',
                 '剪輯、音量、變速 · 專案裡有多軌混音', '剪輯、變速、旋轉、靜音或替換音軌',
@@ -65,23 +72,23 @@ const ICON = {
   audio: 'M9 18a3 3 0 1 1-2-2.83V6l11-2v10a3 3 0 1 1-2-2.83V7.4l-7 1.27V18z',
   video: 'M4 6h11a1 1 0 0 1 1 1v2.5l4-2.5a.6.6 0 0 1 1 .5v9a.6.6 0 0 1-1 .5l-4-2.5V17a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z',
   pdf: 'M6 3h8l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zm7 1.5V9h4.5L13 4.5zM8 12h8v1.6H8V12zm0 3.2h8v1.6H8v-1.6zm0 3.2h5V20H8v-1.6z',
-  doc: 'M6 3h9l4 4v14H6zM8 12h8v1.6H8zm0 3.2h8v1.6H8zm0 3.2h5V20H8z',
+  doc: 'M6 3h9l4 4v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zm2 6h7v1.6H8V9zm0 3.6h8v1.6H8v-1.6zm0 3.6h5v1.6H8v-1.6z',
 };
 // [kind, colour, IN (a short pick), OUT (must match src/lib/formats.ts)]
 const ROWS = [
-  ['image', '#3ce08c', ['PNG', 'JPG', 'HEIC', 'WEBP', 'GIF', 'APNG', 'AVIF'], ['WEBP', 'PNG', 'JPG', 'APNG', 'GIF', 'PDF', 'ICO', 'TXT']],
-  ['audio', '#4db8ff', ['MP3', 'WAV', 'OGG', 'FLAC', 'M4A', 'AAC', 'OPUS'], ['MP3', 'WAV', 'OGG', 'FLAC', 'M4A']],
-  ['video', '#ff5c8a', ['MP4', 'WEBM', 'MOV', 'AVI', 'MKV'], ['MP4', 'WEBM', 'MOV', 'MKV', 'GIF', 'MP3', 'WAV', 'OGG', 'FLAC', 'M4A']],
-  ['pdf', '#a78bfa', ['PDF', 'PNG', 'JPG', 'WEBP'], ['PDF', 'PNG', 'JPG', 'WEBP', 'TXT', 'DOCX', 'MD', 'HTML']],
-  ['doc', '#ffc23e', ['DOCX', 'PPTX', 'MD', 'TXT', 'HTML', 'CSV', 'XLSX', 'JSON'], ['PDF', 'DOCX', 'PPTX', 'MD', 'HTML', 'TXT', 'CSV', 'XLSX', 'JSON', 'PNG']],
+  ['image', '#00803f', ['PNG', 'JPG', 'HEIC', 'WEBP', 'GIF', 'APNG', 'AVIF'], ['WEBP', 'PNG', 'JPG', 'APNG', 'GIF', 'PDF', 'ICO', 'TXT']],
+  ['audio', '#0b66b0', ['MP3', 'WAV', 'OGG', 'FLAC', 'M4A', 'AAC', 'OPUS'], ['MP3', 'WAV', 'OGG', 'FLAC', 'M4A']],
+  ['video', '#c4226f', ['MP4', 'WEBM', 'MOV', 'AVI', 'MKV'], ['MP4', 'WEBM', 'MOV', 'MKV', 'GIF', 'MP3', 'WAV', 'OGG', 'FLAC', 'M4A']],
+  ['pdf', '#6b3fa0', ['PDF', 'PNG', 'JPG', 'WEBP'], ['PDF', 'PNG', 'JPG', 'WEBP', 'TXT', 'DOCX', 'MD', 'HTML']],
+  ['doc', '#a84b00', ['DOCX', 'PPTX', 'MD', 'TXT', 'HTML', 'CSV', 'XLSX', 'JSON'], ['PDF', 'DOCX', 'PPTX', 'MD', 'HTML', 'TXT', 'CSV', 'XLSX', 'JSON', 'PNG']],
 ];
 document.getElementById('sub').textContent = T.sub;
+document.getElementById('cols').innerHTML = `<span></span><span>${T.in}</span><span>${T.out}</span>`;
 document.getElementById('rows').innerHTML = ROWS.map(([k, c, ins, outs], i) => `
   <section class="row" style="--c:${c}">
-    <div class="kind"><svg viewBox="0 0 24 24"><path d="${ICON[k]}" fill="currentColor"/></svg>${T.kinds[i]}</div>
-    <div><p class="lbl">${T.in}</p><div class="chips">${ins.map((x) => `<span class="chip">${x}</span>`).join('')}</div></div>
-    <div class="arrow">→</div>
-    <div class="out"><p class="lbl">${T.out}</p><div class="chips">${outs.map((x) => `<span class="chip">${x}</span>`).join('')}</div></div>
+    <div class="kind"><svg viewBox="0 0 24 24"><path d="${ICON[k]}" fill="currentColor" fill-rule="evenodd"/></svg>${T.kinds[i]}</div>
+    <div class="line in">${ins.map((x) => `<span>${x}</span>`).join('')}</div>
+    <div class="line out" style="--n:${outs.length}">${outs.map((x) => `<span>${x}</span>`).join('')}</div>
     <p class="edit"><b>${T.edit}</b> ${T.edits[i]}</p>
   </section>`).join('');
 document.getElementById('foot').innerHTML = T.foot.map((x) => `<span>${x}</span>`).join('');
