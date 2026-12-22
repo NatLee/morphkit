@@ -139,8 +139,9 @@ key order) · `usedPct(used, quota)` → the text before "%" ("<0.1" for tiny re
 
 ## Projects: the pure parts
 
-- **lib/projectFiles.ts** — the ONE table of what a project does with a file (tests/projectFiles.test.ts). `ACCEPTS[type][class]`: `'as-is'`, `'frames'` (the user
-  picks a moment of a video) or `{to}` (converted first). `useIn(type, file)` · `acceptFor(type)` (file picker) · `projectTypeFor(file)` (one file's project) ·
+- **lib/projectFiles.ts** — the ONE table of what a project does with a file (tests/projectFiles.test.ts). `ACCEPTS[type][class]`: `use` = `'as-is'`, `'frames'` (the user
+  picks a moment of a video) or `{to}` (converted first), and `becomes` = the `becomes_*` string an empty project shows. Said out loud by `takenBy` / `notTakenBy` /
+  `formatsOf`; `mayFit(type, mimes)` judges files still being dragged; `BLANK_EXT`. `useIn(type, file)` · `acceptFor(type)` (file picker) · `projectTypeFor(file)` (one file's project) ·
   `projectTypesFor(files)` (types that take them all, best first) · `projectNameFrom`. Out: `RESULT_KIND`, `projectFormats(type, doc?)` (own format + everything
   `outputsFor` offers), `downloadFormat` (last pick while it applies), `hasResult` · `assetFile`/`assetLike` · `animFormat`.
 - **lib/projectDoc.ts** — records: `projectFromFiles(files, type, name)` (everything waits in the inbox, with trim/volume from the home page) · `upgradeProject`

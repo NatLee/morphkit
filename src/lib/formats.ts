@@ -96,7 +96,7 @@ export function extOf(name: string): string {
   return i === -1 ? '' : name.slice(i + 1).toLowerCase();
 }
 
-export function detectKind(file: File): Kind | null {
+export function detectKind(file: { name: string; type: string }): Kind | null {
   const t = file.type;
   if (t.startsWith('image/')) return 'image';
   if (t.startsWith('audio/')) return 'audio';

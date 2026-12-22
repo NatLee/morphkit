@@ -8,14 +8,14 @@ import { decodeImage } from '../lib/decodeImage';
 import { downloadBlob, safeFileName } from '../lib/download';
 import { ConvertError } from '../lib/errors';
 import { muxVideo } from '../lib/ffmpegClient';
-import { ACCEPT, detectKind, formatBytes, formatLabel, outputFileName, type Kind } from '../lib/formats';
+import { detectKind, formatBytes, formatLabel, outputFileName, type Kind } from '../lib/formats';
 import { describeKey } from '../lib/formatMap';
 import { deleteAsset, listAssets, putAsset, storeProject } from '../lib/idb';
 import { extractMeta } from '../lib/metadata';
 import { soundClip, withSound } from '../lib/mixDoc';
 import type { OcrConsent } from '../lib/ocr';
 import { assetsUsedBy, projectFromFiles, withoutAsset } from '../lib/projectDoc';
-import { assetFile, assetLike, downloadFormat, formatOf, hasResult, projectFormats, projectNameFrom, projectTypeFor, RESULT_KIND, useIn } from '../lib/projectFiles';
+import { acceptFor, assetFile, assetLike, BLANK_EXT, downloadFormat, formatOf, hasResult, mayFit, projectFormats, projectNameFrom, projectTypeFor, RESULT_KIND, useIn } from '../lib/projectFiles';
 import { KIND_GLYPH, TYPE_META, typeOf } from '../lib/projectList';
 import type { Saver, SaveState } from '../lib/saver';
 import { loadSettings } from '../lib/settings';
@@ -33,7 +33,7 @@ import { Mixer } from './Mixer';
 import { MoreMenu, type MoreMenuItem } from './MoreMenu';
 import { PdfEditor } from './PdfEditor';
 import { SheetEditor } from './SheetEditor';
-import { StartPanel } from './StartPanel';
+import { MisfitNotice, StartPanel, takesNames } from './StartPanel';
 import { VideoWorkspace } from './VideoWorkspace';
 
 /* the app-mode breakpoint — MUST mirror the stacked-studio media block in
@@ -63,6 +63,8 @@ interface Props {
   onDelete: () => void;
   /** a project made from one of the files */
   onOpen: (made: ProjectRec) => void;
+  /** files that do not fit here: start a project of their own with them */
+  onStart: (files: File[]) => void;
   /** asks before text recognition downloads anything (App's one dialog) */
   askOcr: OcrConsent;
 }
@@ -73,7 +75,7 @@ interface Props {
  * type keeps the document, every change is saved through `patch` / `saver`, and the download button
  * renders the result and hands it to the same conversions as the home page.
  */
-export function ProjectWorkspace({ project, latest, patch, saver, saveState, onLeave, onBackup, onDelete, onOpen, askOcr }: Props) {
+export function ProjectWorkspace({ project, latest, patch, saver, saveState, onLeave, onBackup, onDelete, onOpen, onStart, askOcr }: Props) {
   const { t, lang } = useI18n();
   const type = typeOf(project);
 
@@ -153,11 +155,16 @@ export function ProjectWorkspace({ project, latest, patch, saver, saveState, onL
     }
   };
 
+  /** files somebody tried to put in that this project has no use for: they are not kept, the notice offers another project */
+  const [misfits, setMisfits] = useState<File[]>([]);
   /** Every way in: the files are stored, then wait in the inbox for `settle` or the editor. */
   const addFiles = async (files: readonly File[], at?: number) => {
-    const known = files.flatMap((file) => { const kind = detectKind(file); return kind ? [{ file, kind }] : []; });
-    const unknown = files.filter((f) => !known.some((k) => k.file === f));
+    const detected = files.flatMap((file) => { const kind = detectKind(file); return kind ? [{ file, kind }] : []; });
+    const unknown = files.filter((f) => !detected.some((k) => k.file === f));
     if (unknown.length) say(t('unsupported', { names: unknown.map((f) => f.name).join(', ') }));
+    const fits = ({ file, kind }: { file: File; kind: string }) => useIn(type, { name: file.name, kind, mime: file.type }) !== null;
+    const known = detected.filter(fits);
+    setMisfits(detected.filter((d) => !fits(d)).map((d) => d.file));
     const now = Date.now();
     const added: AssetRec[] = [];
     for (const [i, { file, kind }] of known.entries()) {
@@ -349,7 +356,7 @@ export function ProjectWorkspace({ project, latest, patch, saver, saveState, onL
     if (rec) queueAsset(rec);
   };
   const blankDoc = async () => {
-    const ext = type === 'sheet' ? 'csv' : 'md';
+    const ext = BLANK_EXT[type];
     const file = new File([''], `${safeFileName(latest().autoNamed ? '' : latest().name, 'untitled')}.${ext}`, { type: type === 'sheet' ? 'text/csv' : 'text/markdown' });
     const rec = await addBlank(file, 'doc');
     if (rec) patch({ textAssetId: rec.id });
@@ -501,21 +508,24 @@ export function ProjectWorkspace({ project, latest, patch, saver, saveState, onL
   const [assetsOpen, setAssetsOpen] = useState(!small);
   const split = useSplitter('morphkit-stw', 252, 200, 460);
   const [hot, setHot] = useState(false);
+  /** files are being dragged over the project: do they fit? */
+  const [drag, setDrag] = useState<'fits' | 'misfit' | null>(null);
   const names = Object.fromEntries(assets.map((a) => [a.id, a.name]));
   const picker = useRef<HTMLInputElement>(null);
 
-  const start = (children?: ReactNode, text?: string) => <StartPanel type={type} text={text} onFiles={(f) => void addFiles(f)}>{children}</StartPanel>;
+  const start = (children?: ReactNode, brief = false) => <StartPanel type={type} brief={brief} onFiles={(f) => void addFiles(f)}>{children}</StartPanel>;
   const waiting = loaded && !!inbox?.length;
   const view = (): ReactNode => {
     if (!loaded) return <p className="pdf-status"><span className="spinner" /> {t('processing')}</p>;
     const mixer = { onRecorded, bufVer, names, activeTrackId: track, onActiveTrack: setTrack };
     switch (type) {
       case 'audio':
-        return <Mixer doc={project.mixer} onChange={setMix} {...mixer} empty={!waiting && start()} />;
+        return <Mixer doc={project.mixer} onChange={setMix} {...mixer} empty={!waiting && start(<span className="start-hint">{t('startRecord')}</span>)} />;
       case 'video':
+        if (!video && !project.videoDoc?.mixer.tracks.length && !waiting) return start();
         return (
           <VideoWorkspace videoAsset={video} doc={project.videoDoc ?? emptyVideoDoc()} onDoc={patchVideo} onAudioExtracted={onAudioExtracted} {...mixer}
-            empty={waiting ? null : start()} emptyMix={<p className="start-hint vw-emptymix">{t('emptyVideoMix')}</p>} />
+            empty={waiting ? null : start(null, true)} emptyMix={<p className="start-hint vw-emptymix">{t('emptyVideoMix')}</p>} />
         );
       case 'image':
         if (!base || !item) return waiting ? null : start(<button className="btn btn-ghost" onClick={() => setBlankOpen(true)}>{t('blankCanvas')}</button>);
@@ -557,7 +567,23 @@ export function ProjectWorkspace({ project, latest, patch, saver, saveState, onL
   };
 
   return (
-    <div className={`studio${focus ? ' st-focus' : ''}`}>
+    // files may be dropped anywhere on the project; only its own files are dragged onto the editor
+    <div
+      className={`studio${focus ? ' st-focus' : ''}`}
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes('Files')) return;
+        e.preventDefault();
+        setDrag(mayFit(type, [...(e.dataTransfer.items ?? [])].map((i) => i.type)) ? 'fits' : 'misfit');
+      }}
+      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrag(null); }}
+      onDropCapture={() => setDrag(null)}
+      onDrop={(e) => {
+        const files = [...e.dataTransfer.files];
+        if (!files.length) return;
+        e.preventDefault();
+        void addFiles(files);
+      }}
+    >
       <div className="st-bar">
         <button className="btn btn-ghost btn-sm" onClick={() => void leave()} aria-label={t('backToProjects')}>
           ← <span className="st-back-txt">{t('backToProjects')}</span>
@@ -608,12 +634,10 @@ export function ProjectWorkspace({ project, latest, patch, saver, saveState, onL
         </div>
       )}
 
+      {misfits.length > 0 && <MisfitNotice type={type} files={misfits} onStart={(files) => { setMisfits([]); onStart(files); }} onClose={() => setMisfits([])} />}
+
       <div className="st-body" style={{ '--st-assets-w': `${split.size}px` } as CSSProperties}>
-        <aside
-          className={`st-assets${assetsOpen ? '' : ' collapsed'}`}
-          onDragOver={(e) => e.preventDefault()}
-          onDrop={(e) => { e.preventDefault(); void addFiles([...e.dataTransfer.files]); }}
-        >
+        <aside className={`st-assets${assetsOpen ? '' : ' collapsed'}`}>
           <div className="st-assets-head">
             <span className="mx-label">{t('assetsLabel')} <InfoTip text={t('tipAssets')} /></span>
             <span className="asset-size">{t('filesCount', { n: String(assets.length) })} · {formatBytes(assets.reduce((s, a) => s + a.blob.size, 0))}</span>
@@ -623,11 +647,12 @@ export function ProjectWorkspace({ project, latest, patch, saver, saveState, onL
             </button>
           </div>
           <button className="btn btn-ghost btn-sm st-import" onClick={() => picker.current?.click()}>↥ {t('importFiles')}</button>
-          <input ref={picker} type="file" multiple hidden accept={ACCEPT} onChange={(e) => { void addFiles([...(e.target.files ?? [])]); e.target.value = ''; }} />
-          {loaded && !assets.length && <p className="st-empty">{t('emptyAssets')}</p>}
+          <input ref={picker} type="file" multiple hidden accept={acceptFor(type)} onChange={(e) => { void addFiles([...(e.target.files ?? [])]); e.target.value = ''; }} />
+          <p className="st-takes">{t('projectTakes', { names: takesNames(type, t) })}</p>
           <ul className="asset-list">
             {assets.map((a) => {
               const action = actionFor(a);
+              const misfit = !useIn(type, assetLike(a)); // kept by an older version
               return (
                 <li
                   className={`asset-row${action ? ' asset-draggable' : ''}`}
@@ -638,9 +663,10 @@ export function ProjectWorkspace({ project, latest, patch, saver, saveState, onL
                   <span className="asset-icon"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d={KIND_GLYPH[a.kind] ?? KIND_GLYPH.image} fill="currentColor" /></svg></span>
                   <span className="asset-text">
                     <span className="asset-name" title={a.name}>{a.name}</span>
-                    <span className="asset-size">{formatBytes(a.blob.size)}{used.has(a.id) && <b className="asset-used">{t('fileInUse')}</b>}</span>
+                    <span className="asset-size">{formatBytes(a.blob.size)}{used.has(a.id) && <b className="asset-used">{t('fileInUse')}</b>}{misfit && <b className="asset-nouse">{t('fileNoUseTag')}</b>}</span>
                   </span>
                   {action && <button className="asset-do" onClick={action.run}>{action.label}</button>}
+                  {misfit && projectTypeFor(assetLike(a)) && <button className="asset-do" onClick={() => void spinOff(a)}>{t('fileOwnProject')}</button>}
                   <MoreMenu label={t('fileMore', { name: a.name })} items={menuFor(a)} />
                 </li>
               );
@@ -653,24 +679,27 @@ export function ProjectWorkspace({ project, latest, patch, saver, saveState, onL
         <main
           className={`st-main${hot ? ' drop-hot' : ''}`}
           onDragOver={(e) => {
-            if (!e.dataTransfer.types.includes(ASSET_DRAG) && !e.dataTransfer.types.includes('Files')) return;
+            if (!e.dataTransfer.types.includes(ASSET_DRAG)) return;
             e.preventDefault();
             e.dataTransfer.dropEffect = 'copy';
             setHot(true);
           }}
           onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setHot(false); }}
           onDrop={(e) => {
-            e.preventDefault();
             setHot(false);
             const a = assetById(e.dataTransfer.getData(ASSET_DRAG));
-            if (a) actionFor(a)?.run();
-            else void addFiles([...e.dataTransfer.files]);
+            if (a) { e.preventDefault(); actionFor(a)?.run(); }
           }}
         >
           <div className="view-anim">{view()}</div>
         </main>
       </div>
 
+      {drag && (
+        <div className={`st-drop-say ${drag}`} role="status">
+          <span>{t(drag === 'fits' ? 'dropFits' : 'dropMisfit', { type: t(TYPE_META[type].labelKey) })}</span>
+        </div>
+      )}
       {assetsOpen && focus && <div className="st-scrim" onClick={() => setAssetsOpen(false)} />}
       {note && createPortal(<div className="banner info st-note" role="status">{note}</div>, document.body)}
       {framePick && (

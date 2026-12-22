@@ -16,6 +16,7 @@ import { useMediaQuery } from '../lib/useMediaQuery';
 import { MoreMenu } from './MoreMenu';
 import { Overlay } from './Overlay';
 import { Meter } from './SizeViz';
+import { takesNames } from './StartPanel';
 import { TypeGlyph } from './TypeGlyph';
 
 /** From this many days left, a trashed project's countdown turns to the warning colour. */
@@ -227,6 +228,7 @@ export function ProjectList({ projects, trash, onOpen, onCreate, onFiles, onBack
           <button key={tp} className={`pj-use ut-${tp}`} onClick={() => onCreate(tp)}>
             <span className="pj-use-title"><TypeGlyph type={tp} size={16} />{t(TYPE_META[tp].useKey)}</span>
             <span className="pj-use-desc">{t(TYPE_META[tp].descKey)}</span>
+            <span className="pj-use-takes">{t('projectTakes', { names: takesNames(tp, t) })}</span>
             <span className={`type-badge tb-${tp}`}>{t(TYPE_META[tp].labelKey)}</span>
           </button>
         ))}

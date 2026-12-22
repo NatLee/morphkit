@@ -150,7 +150,7 @@ and i18n key or `{placeholder}` gaps. Rules, triggers, and rationale: `docs/clau
 | `components/ProjectList.tsx` | The launcher: what a project is + the ways to start one (first visit in the page, later behind "New project"), the rail of filters with storage facts, the cards |
 | `components/ProjectWorkspace.tsx` | One open project of any of the 7 types: files in (`addFiles` → inbox → `settle`), the editor of its type, the download button with every format, the file list, phone focus mode |
 | `components/StartFromFiles.tsx` | `useStartFromFiles`: files → project(s), with the "together or one each?" dialog; also restores backups. Used by App and Studio |
-| `components/StartPanel.tsx` | What an empty project shows: what goes in, and the button to pick it |
+| `components/StartPanel.tsx` | What an empty project shows: which files go in, what each becomes, what does not fit, what comes out, and the button to pick them; `MisfitNotice` for files that do not fit |
 | `components/BlankCanvasDialog.tsx` | Size presets for an empty picture or GIF frame |
 | `components/TypeGlyph.tsx` | The icon of a project type |
 | `components/VideoWorkspace.tsx` | Video project: preview + trim (DualRange) + embedded Mixer; the workspace exports it (renderMixWav → `muxVideo`) |
@@ -317,7 +317,7 @@ and i18n key or `{placeholder}` gaps. Rules, triggers, and rationale: `docs/clau
     stamped with `touch: false` — it leaves `updatedAt` alone, or the backup would read as stale the moment it is
     made. `packProject` stores the whole record: a new field is in the backup without doing anything.
 36. **One table for files and projects** (lib/projectFiles, `ACCEPTS`): what a project does with a file, which project a file starts,
-    which types can hold several files together, and what the file pickers accept all come from it. Every way in uses it, on the home page
+    which types can hold several files together, what the file pickers accept, and what an empty project SAYS it takes (`becomes`) all come from it. A file with no use is never stored: it is named in the page with the project it belongs in. Every way in uses it, on the home page
     and in projects; do not add an `if` elsewhere. Downloads offer what `outputsFor` offers the home page. A project written straight
     to IndexedDB (`storeProject`) MUST be handed to `adopt`, or deleting it before any edit only hides it — it comes back on the next
     visit. Old record shapes are known to `upgradeProject` only. The launcher's filter is `liveFilter(filter, …)`: never read `filter` directly, a

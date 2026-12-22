@@ -84,6 +84,66 @@ describe('PDF projects', () => {
   });
 });
 
+describe('files a project has no use for', () => {
+  const song = () => new File(['x'], 'song.mp3', { type: 'audio/mpeg' });
+  /** jsdom has no decoder: the sound is tried, given up on, and the project is at rest again */
+  const audioAtRest = () => waitFor(() => expect(db.projects.find((p) => p.type === 'audio')?.inbox).toEqual([]), { timeout: 4000 });
+  beforeEach(() => { vi.spyOn(console, 'error').mockImplementation(() => {}); });
+  const drop = (el: Element, ...files: File[]) => fireEvent.drop(el, { dataTransfer: { files, types: ['Files'], getData: () => '' } });
+
+  // Regression: a sound put into a PDF project was kept as a dead row in the file list
+  it('are not kept: the page says why, and starts the project they belong in', async () => {
+    const user = userEvent.setup();
+    openStudio();
+    await user.click(await screen.findByRole('button', { name: /Tidy and merge PDFs/ }));
+    drop(document.querySelector('.st-bar')!, song(), pdf('contract-3.pdf')); // anywhere on the project
+    await waitFor(() => expect(pages()).toBe(3)); // the one that fits went in
+    const notice = screen.getByRole('alert');
+    expect(notice.textContent).toContain('Not added to this PDF project: song.mp3');
+    expect(notice.textContent).toContain('takes PDFs, pictures');
+    expect(db.assets.map((a) => a.name)).toEqual(['contract-3.pdf']);
+
+    await user.click(within(notice).getByRole('button', { name: 'Start: Audio project' }));
+    await waitFor(() => expect(db.projects.map((p) => p.type).sort()).toEqual(['audio', 'pdf']));
+    expect(await screen.findByLabelText('Project name')).toHaveProperty('value', 'song');
+    await audioAtRest();
+  });
+
+  it('can be waved away', async () => {
+    const user = userEvent.setup();
+    openStudio();
+    await user.click(await screen.findByRole('button', { name: /Tidy and merge PDFs/ }));
+    drop(document.querySelector('.st-main')!, song());
+    await user.click(within(await screen.findByRole('alert')).getByRole('button', { name: 'No thanks' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(db.assets).toEqual([]);
+  });
+
+  it('kept by an older version are marked, with a way to use them', async () => {
+    const user = userEvent.setup();
+    db.projects = [project('pdf')];
+    db.assets = [{ id: 'a1', projectId: 'p1', name: 'song.mp3', kind: 'audio', blob: song(), addedAt: 1 }];
+    openStudio();
+    await user.click(await screen.findByText('Mine'));
+    expect(await screen.findByText('not used here')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'New project' }));
+    await audioAtRest();
+  });
+});
+
+describe('an empty project', () => {
+  it('says what goes in, what it becomes, what does not fit and what comes out', async () => {
+    const user = userEvent.setup();
+    openStudio();
+    await user.click(await screen.findByRole('button', { name: /Tidy and merge PDFs/ }));
+    const takes = within(screen.getByRole('list', { name: 'Files that go in' })).getAllByRole('listitem').map((li) => li.textContent);
+    expect(takes[0]).toContain('every page, in order');
+    expect(takes.join()).toContain('spreadsheets');
+    expect(screen.getByText(/^videos, sounds\. Drop one anyway/)).toBeTruthy();
+    expect(screen.getByText(/^PDF, PNG, JPG/)).toBeTruthy();
+  });
+});
+
 describe('text projects', () => {
   const type = async (user: ReturnType<typeof userEvent.setup>, text: string) =>
     user.type(document.querySelector('.doc-source') as HTMLTextAreaElement, text);
@@ -112,17 +172,6 @@ describe('text projects', () => {
     expect((await screen.findByText(/“two\.md” is in the file list/))).toBeTruthy();
     await user.click(within(document.querySelector('.asset-list') as HTMLElement).getByRole('button', { name: 'Open' }));
     await waitFor(() => expect((document.querySelector('.doc-source') as HTMLTextAreaElement).value).toContain('second'));
-  });
-
-  it('say what they cannot use, and keep it in the list', async () => {
-    const user = userEvent.setup();
-    db.projects = [project('text')];
-    openStudio();
-    await user.click(await screen.findByText('Mine'));
-    await waitFor(() => expect(document.querySelector('.start-panel')).toBeTruthy());
-    add(new File(['x'], 'song.mp3', { type: 'audio/mpeg' }));
-    expect(await screen.findByText(/“song\.mp3” does not fit this kind of project/)).toBeTruthy();
-    expect(db.assets.map((a) => a.name)).toEqual(['song.mp3']);
   });
 });
 
