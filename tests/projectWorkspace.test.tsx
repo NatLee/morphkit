@@ -11,6 +11,11 @@ import { db } from './helpers/memoryDb';
 // saving did not seem to do anything. The page runs over an in-memory store; pdf.js, which needs a
 // real canvas, is replaced by documents of as many pages as the file name says ("a-3.pdf").
 vi.mock('../src/lib/idb', () => import('./helpers/memoryDb'));
+// jsdom cannot decode sound: every file is a clip of three seconds
+vi.mock('../src/lib/audioEngine', async (orig) => ({
+  ...(await orig<typeof import('../src/lib/audioEngine')>()),
+  decodeAssetBuffer: vi.fn(async () => ({ duration: 3 })),
+}));
 vi.mock('../src/lib/pdf', async (orig) => {
   const canvas = () => ({
     width: 60, height: 80, toDataURL: () => 'data:image/jpeg;base64,AA==',
@@ -37,6 +42,8 @@ beforeEach(() => {
   localStorage.setItem('morphkit-lang', 'en');
   window.matchMedia = vi.fn(() => ({ matches: false, addEventListener() {}, removeEventListener() {} })) as never;
   Element.prototype.scrollIntoView = vi.fn();
+  // nor draw waveforms: every canvas call does nothing
+  HTMLCanvasElement.prototype.getContext = vi.fn(() => new Proxy({}, { get: () => () => {}, set: () => true })) as never;
   URL.createObjectURL = vi.fn(() => 'blob:x');
   URL.revokeObjectURL = vi.fn();
 });
@@ -86,9 +93,8 @@ describe('PDF projects', () => {
 
 describe('files a project has no use for', () => {
   const song = () => new File(['x'], 'song.mp3', { type: 'audio/mpeg' });
-  /** jsdom has no decoder: the sound is tried, given up on, and the project is at rest again */
-  const audioAtRest = () => waitFor(() => expect(db.projects.find((p) => p.type === 'audio')?.inbox).toEqual([]), { timeout: 4000 });
-  beforeEach(() => { vi.spyOn(console, 'error').mockImplementation(() => {}); });
+  /** the sound is on a track of the new project, and saved */
+  const onATrack = () => waitFor(() => expect(db.projects.find((p) => p.type === 'audio')?.mixer.tracks).toHaveLength(1), { timeout: 3000 });
   const drop = (el: Element, ...files: File[]) => fireEvent.drop(el, { dataTransfer: { files, types: ['Files'], getData: () => '' } });
 
   // Regression: a sound put into a PDF project was kept as a dead row in the file list
@@ -106,7 +112,7 @@ describe('files a project has no use for', () => {
     await user.click(within(notice).getByRole('button', { name: 'Start: Audio project' }));
     await waitFor(() => expect(db.projects.map((p) => p.type).sort()).toEqual(['audio', 'pdf']));
     expect(await screen.findByLabelText('Project name')).toHaveProperty('value', 'song');
-    await audioAtRest();
+    await onATrack();
   });
 
   it('can be waved away', async () => {
@@ -127,7 +133,7 @@ describe('files a project has no use for', () => {
     await user.click(await screen.findByText('Mine'));
     expect(await screen.findByText('not used here')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'New project' }));
-    await audioAtRest();
+    await onATrack();
   });
 });
 
