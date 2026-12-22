@@ -191,3 +191,12 @@ export function hasResult(p: ProjectRec): boolean {
 /** An asset as the File every converter and editor takes. */
 export const assetFile = (a: AssetRec): File => new File([a.blob], a.name, { type: a.blob.type });
 export const assetLike = (a: AssetRec): FileLike => ({ name: a.name, kind: a.kind, mime: a.blob.type });
+
+/** How each file of a PDF project is marked in the list and under its pages, by asset id. */
+export type FileMarks = Readonly<Record<string, { letter: string; color: string; name: string }>>;
+
+/** A, B, … Z, AA: the letter of a PDF project's nth file, on its row and under each of its pages. */
+export function fileLetter(n: number): string {
+  const last = String.fromCharCode(65 + (n % 26));
+  return n < 26 ? last : fileLetter(Math.floor(n / 26) - 1) + last;
+}

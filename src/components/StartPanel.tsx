@@ -52,15 +52,15 @@ export function StartPanel({ type, onFiles, children, brief }: Props) {
         {!brief && <ul className="start-takes" aria-label={t('startTakes')}>
           {takenBy(type).map(({ becomes, classes }) => (
             <li key={becomes} className={`ut-${STARTS[classes[0]]}`}>
-              <span className="start-glyph"><TypeGlyph type={STARTS[classes[0]]} size={20} /></span>
+              <span className="k-tile"><TypeGlyph type={STARTS[classes[0]]} size={22} /></span>
               <span className="start-what"><b>{names(classes, t)}</b><small>{examples(classes, t)}</small></span>
-              <span className="start-arrow" aria-hidden="true" />
+              <span className="start-line" aria-hidden="true" />
               <span className="start-becomes">{t(`becomes_${becomes}`)}</span>
             </li>
           ))}
         </ul>}
         <div className="start-actions">
-          <button type="button" className="btn btn-accent" onClick={() => input.current?.click()}>{t('startPick')}</button>
+          <button type="button" className="btn btn-accent btn-lg" onClick={() => input.current?.click()}>{t('startPick')}</button>
           {children}
           <span className="start-hint">{t('startDrop')}</span>
         </div>
@@ -92,7 +92,7 @@ export function MisfitNotice({ type, files, onStart, onClose }: { type: ProjectT
   const label = t(TYPE_META[type].labelKey);
   return (
     <section className="st-misfit" role="alert">
-      {own[0] && <span className={`start-glyph ut-${own[0]}`}><TypeGlyph type={own[0]} size={20} /></span>}
+      {own[0] && <span className={`k-tile ut-${own[0]}`}><TypeGlyph type={own[0]} size={22} /></span>}
       <div className="st-misfit-text">
         <b>{t('misfitTitle', { names: files.map((f) => f.name).join(t('listSep')), type: label })}</b>
         <span>{t('misfitHint', { type: label, names: takesNames(type, t) })}</span>
@@ -100,7 +100,7 @@ export function MisfitNotice({ type, files, onStart, onClose }: { type: ProjectT
       <button type="button" className="btn btn-accent btn-sm" onClick={() => onStart(files)}>
         {own.length === 1 && own[0] ? t('misfitStart', { type: t(TYPE_META[own[0]].labelKey) }) : t('misfitStartMany')}
       </button>
-      <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>{t('misfitClose')}</button>
+      <button type="button" className="btn btn-quiet btn-sm" onClick={onClose}>{t('misfitClose')}</button>
     </section>
   );
 }

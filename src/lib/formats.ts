@@ -1,11 +1,19 @@
 export type Kind = 'image' | 'audio' | 'video' | 'pdf' | 'doc';
-/** Every kind, in the order the app lists them, with its name (i18n key) and signal colour (CSS token). */
+/**
+ * The lines of the map: what a format is, as people think of it. Finer than `Kind` — moving pictures
+ * and tables are lines of their own — and the same seven as the project types. Each has one colour.
+ */
+export type Line = 'image' | 'gif' | 'audio' | 'video' | 'pdf' | 'text' | 'sheet';
+/** A line's colour, as a CSS token. */
+export function lineColor(line: Line): string { return `var(--k-${line})`; }
+
+/** Every kind, in the order the app lists them, with its name (i18n key) and colour. */
 export const KINDS: ReadonlyArray<{ kind: Kind; nameKey: string; color: string }> = [
-  { kind: 'image', nameKey: 'kindImage', color: 'var(--paint-green)' },
-  { kind: 'audio', nameKey: 'kindAudio', color: 'var(--paint-blue)' },
-  { kind: 'video', nameKey: 'kindVideo', color: 'var(--paint-red)' },
-  { kind: 'pdf', nameKey: 'kindPdf', color: 'var(--paint-violet)' },
-  { kind: 'doc', nameKey: 'kindDoc', color: 'var(--accent)' },
+  { kind: 'image', nameKey: 'kindImage', color: lineColor('image') },
+  { kind: 'audio', nameKey: 'kindAudio', color: lineColor('audio') },
+  { kind: 'video', nameKey: 'kindVideo', color: lineColor('video') },
+  { kind: 'pdf', nameKey: 'kindPdf', color: lineColor('pdf') },
+  { kind: 'doc', nameKey: 'kindDoc', color: lineColor('text') },
 ];
 
 /** `ico` = a multi-size icon (favicon), see `convertToIco`; `txt` = the text in the picture (OCR, lib/ocr). */
@@ -86,6 +94,12 @@ export const SAME_FORMAT: Readonly<Record<string, string>> = { jpeg: 'jpg', mark
 export const ACCEPT = ['image/*', 'audio/*', 'video/*', 'application/pdf',
   ...Object.values(EXTENSIONS).flat().map((e) => `.${e}`)].join(',');
 
+/** `accept` for picking files of one kind. */
+export function acceptOf(kind: Kind): string {
+  const mime = kind === 'pdf' ? ['application/pdf'] : kind === 'doc' ? [] : [`${kind}/*`];
+  return [...mime, ...EXTENSIONS[kind].map((e) => `.${e}`)].join(',');
+}
+
 /** Files above this size get a "may fail / be slow" warning (200 MB). */
 export const LARGE_FILE_BYTES = 200 * 1024 * 1024;
 /** In-browser wasm memory ceiling — beyond ~1.8 GB failure is near-certain. */
@@ -111,6 +125,24 @@ export function detectKind(file: { name: string; type: string }): Kind | null {
   if (AUDIO_EXT.includes(ext)) return 'audio';
   if (VIDEO_EXT.includes(ext)) return 'video';
   return null;
+}
+
+const MOVING: ReadonlySet<string> = new Set(['gif', 'apng']);
+
+/** The line a format is on. */
+export function lineOf(format: string): Line {
+  if (MOVING.has(format)) return 'gif';
+  const file = { name: `x.${format}`, type: '' };
+  const kind = detectKind(file);
+  if (kind && kind !== 'doc') return kind;
+  return ['sheet', 'json'].includes(docTypeOf(file)) ? 'sheet' : 'text';
+}
+
+/** The line a file is on: its extension's, or its kind's when the name says nothing. */
+export function lineOfFile(name: string, kind: Kind): Line {
+  const ext = extOf(name);
+  if (EXTENSIONS[kind].includes(ext)) return lineOf(ext);
+  return kind === 'doc' ? 'text' : kind;
 }
 
 /** `file` is required for documents (their outputs depend on the source sub-type). */
@@ -145,6 +177,12 @@ export function defaultTarget(kind: Kind, file: File): string {
 /** How a format is written for people: upper case, and jpeg as the familiar JPG. */
 export function formatLabel(format: string): string {
   return format === 'jpeg' ? 'JPG' : format.toUpperCase();
+}
+
+/** What a file is, in one word: its format, or nothing when the name does not say. */
+export function sourceLabel(name: string): string {
+  const ext = extOf(name);
+  return formatLabel(SAME_FORMAT[ext] ?? ext);
 }
 
 export function outputFileName(inputName: string, target: string): string {

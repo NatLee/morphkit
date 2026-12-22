@@ -1,7 +1,7 @@
-import type { CSSProperties, ReactNode } from 'react';
+import type { CSSProperties } from 'react';
 import { useI18n } from '../i18n';
 import { formatBytes } from '../lib/formats';
-import { compareBars, shares, sizeChange, type Segment } from '../lib/sizeStats';
+import { compareBars, sizeChange } from '../lib/sizeStats';
 
 /** Source vs result as two bars on one scale, with the difference in words; a size target is a tick. */
 export function SizeCompare({ before, after, target = 0 }: { before: number; after: number; target?: number }) {
@@ -27,38 +27,6 @@ export function SizeCompare({ before, after, target = 0 }: { before: number; aft
         {formatBytes(after)} <b>{verdict}</b>
         {bars.target != null && <i>{t('sizeTarget', { size: formatBytes(target) })}</i>}
       </span>
-    </div>
-  );
-}
-
-export interface StackSegment extends Segment {
-  label: string;
-  /** a CSS colour (a design token) */
-  color: string;
-  /** drawn hatched: space that is held but not in use (the trash) */
-  muted?: boolean;
-}
-
-/** One total split into coloured parts, with a legend that carries the numbers. */
-export function StackBar({ segments, label, children }: { segments: readonly StackSegment[]; label: string; children?: ReactNode }) {
-  const parts = shares(segments);
-  if (!parts.length) return null;
-  return (
-    <div className="stack">
-      <div className="stack-bar" role="img" aria-label={`${label}: ${parts.map((p) => `${p.label} ${formatBytes(p.value)}`).join(', ')}`}>
-        {parts.map((p) => (
-          <span key={p.key} className={p.muted ? 'muted' : ''} style={{ width: `${p.pct}%`, '--c': p.color } as CSSProperties} title={`${p.label} · ${formatBytes(p.value)}`} />
-        ))}
-      </div>
-      <ul className="stack-legend">
-        {parts.map((p) => (
-          <li key={p.key}>
-            <i className={p.muted ? 'muted' : ''} style={{ '--c': p.color } as CSSProperties} />
-            {p.label} <b>{formatBytes(p.value)}</b>
-          </li>
-        ))}
-        {children}
-      </ul>
     </div>
   );
 }

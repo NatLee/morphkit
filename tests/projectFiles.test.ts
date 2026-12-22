@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { detectKind } from '../src/lib/formats';
-import { acceptFor, downloadFormat, formatsOf, hasResult, mayFit, notTakenBy, projectFormats, projectNameFrom, projectTypeFor, projectTypesFor, takenBy, useIn, type FileLike } from '../src/lib/projectFiles';
+import { acceptFor, downloadFormat, fileLetter, formatsOf, hasResult, mayFit, notTakenBy, projectFormats, projectNameFrom, projectTypeFor, projectTypesFor, takenBy, useIn, type FileLike } from '../src/lib/projectFiles';
 import { emptyProject, type ProjectType } from '../src/lib/studioTypes';
 
 const like = (name: string, mime = ''): FileLike => ({ name, mime, kind: detectKind(new File([], name, { type: mime })) ?? '' });
@@ -121,4 +121,8 @@ describe('what comes out', () => {
 it('names a project after its first file', () => {
   expect(projectNameFrom('Episode 12.final.wav')).toBe('Episode 12.final');
   expect(projectNameFrom('x'.repeat(200) + '.md')).toHaveLength(80);
+});
+
+it('letters the files of a PDF project past Z', () => {
+  expect([0, 1, 25, 26, 27, 52].map(fileLetter)).toEqual(['A', 'B', 'Z', 'AA', 'AB', 'BA']);
 });

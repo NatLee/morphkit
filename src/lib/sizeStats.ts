@@ -1,6 +1,6 @@
 /**
- * Numbers behind the size pictures (SizeCompare, StackBar): how a result compares with its source,
- * and how a total splits into parts. Pure, so the pictures and the tests share one arithmetic.
+ * Numbers behind the size pictures (SizeCompare, Meter): how a result compares with its
+ * source, and how much of a total each part takes. Pure, so the pictures and the tests share one arithmetic.
  */
 
 export interface SizeChange {
@@ -32,13 +32,6 @@ export function compareBars(before: number, after: number, target = 0): { before
 export interface Segment {
   key: string;
   value: number;
-}
-
-/** Parts with their share of the total (0–100), empty ones dropped, in the order given. */
-export function shares<T extends Segment>(segments: readonly T[]): (T & { pct: number })[] {
-  const live = segments.filter((s) => s.value > 0);
-  const total = live.reduce((sum, s) => sum + s.value, 0);
-  return live.map((s) => ({ ...s, pct: (s.value / total) * 100 }));
 }
 
 /** Sum `value(item)` per `key(item)`, keeping the order of `keys` (kinds, project types). */

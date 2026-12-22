@@ -8,14 +8,14 @@ import { decodeImage } from '../lib/decodeImage';
 import { downloadBlob, safeFileName } from '../lib/download';
 import { ConvertError } from '../lib/errors';
 import { muxVideo } from '../lib/ffmpegClient';
-import { detectKind, formatBytes, formatLabel, outputFileName, type Kind } from '../lib/formats';
+import { detectKind, formatBytes, formatLabel, lineColor, lineOfFile, outputFileName, type Kind } from '../lib/formats';
 import { describeKey } from '../lib/formatMap';
 import { deleteAsset, listAssets, putAsset, storeProject } from '../lib/idb';
 import { extractMeta } from '../lib/metadata';
 import { soundClip, withSound } from '../lib/mixDoc';
 import type { OcrConsent } from '../lib/ocr';
 import { assetsUsedBy, projectFromFiles, withoutAsset } from '../lib/projectDoc';
-import { acceptFor, assetFile, assetLike, BLANK_EXT, downloadFormat, formatOf, hasResult, mayFit, projectFormats, projectNameFrom, projectTypeFor, RESULT_KIND, useIn } from '../lib/projectFiles';
+import { acceptFor, assetFile, assetLike, BLANK_EXT, downloadFormat, fileLetter, formatOf, hasResult, mayFit, projectFormats, projectNameFrom, projectTypeFor, RESULT_KIND, useIn, type FileMarks } from '../lib/projectFiles';
 import { KIND_GLYPH, TYPE_META, typeOf } from '../lib/projectList';
 import type { Saver, SaveState } from '../lib/saver';
 import { loadSettings } from '../lib/settings';
@@ -34,6 +34,7 @@ import { MoreMenu, type MoreMenuItem } from './MoreMenu';
 import { PdfEditor } from './PdfEditor';
 import { SheetEditor } from './SheetEditor';
 import { MisfitNotice, StartPanel, takesNames } from './StartPanel';
+import { TypeGlyph } from './TypeGlyph';
 import { VideoWorkspace } from './VideoWorkspace';
 
 /* the app-mode breakpoint — MUST mirror the stacked-studio media block in
@@ -506,11 +507,15 @@ export function ProjectWorkspace({ project, latest, patch, saver, saveState, onL
   const [small] = useState(() => window.matchMedia(APP_MQ).matches);
   const [focus, setFocus] = useState(small);
   const [assetsOpen, setAssetsOpen] = useState(!small);
-  const split = useSplitter('morphkit-stw', 252, 200, 460);
+  const split = useSplitter('morphkit-stw', 290, 220, 460);
   const [hot, setHot] = useState(false);
   /** files are being dragged over the project: do they fit? */
   const [drag, setDrag] = useState<'fits' | 'misfit' | null>(null);
   const names = Object.fromEntries(assets.map((a) => [a.id, a.name]));
+  // a PDF is put together from several files: a letter ties each page to its file
+  const marks: FileMarks | undefined = type === 'pdf'
+    ? Object.fromEntries(assets.map((a, n) => [a.id, { letter: fileLetter(n), color: lineColor(lineOfFile(a.name, a.kind as Kind)), name: a.name }]))
+    : undefined;
   const picker = useRef<HTMLInputElement>(null);
 
   const start = (children?: ReactNode, brief = false) => <StartPanel type={type} brief={brief} onFiles={(f) => void addFiles(f)}>{children}</StartPanel>;
@@ -550,7 +555,7 @@ export function ProjectWorkspace({ project, latest, patch, saver, saveState, onL
       case 'pdf':
         if (!project.pdfDoc?.pages.length && !waiting) return start();
         return (
-          <PdfEditor key={epoch} handle={handle} name={safeFileName(project.name, 'project')}
+          <PdfEditor key={epoch} handle={handle} name={safeFileName(project.name, 'project')} marks={marks}
             project={binding(project.pdfDoc ?? null, (pdfDoc) => ({ pdfDoc }))} onSave={(f) => downloadBlob(f, f.name)} />
         );
       case 'text': case 'sheet': {
@@ -585,10 +590,10 @@ export function ProjectWorkspace({ project, latest, patch, saver, saveState, onL
       }}
     >
       <div className="st-bar">
-        <button className="btn btn-ghost btn-sm" onClick={() => void leave()} aria-label={t('backToProjects')}>
+        <button className="btn btn-quiet st-back" onClick={() => void leave()} aria-label={t('backToProjects')}>
           ← <span className="st-back-txt">{t('backToProjects')}</span>
         </button>
-        <span className={`type-badge tb-${type}`}>{t(TYPE_META[type].labelKey)}</span>
+        <span className={`k-tile st-type ut-${type}`} role="img" aria-label={t(TYPE_META[type].labelKey)} title={t(TYPE_META[type].labelKey)}><TypeGlyph type={type} size={18} /></span>
         <input className="st-name" value={project.name} aria-label={t('projectName')} onChange={(e) => patch({ name: e.target.value, autoNamed: false })} />
         {saveState === 'error'
           ? <button className="st-saved error" onClick={() => void saver.flush()} title={t('saveFailedHint')}>{t('save_error')}</button>
@@ -600,13 +605,13 @@ export function ProjectWorkspace({ project, latest, patch, saver, saveState, onL
           <span className="st-fab-n">{assets.length}</span>
         </button>
         <div className="st-download">
-          <button className="btn btn-accent btn-sm" disabled={!canDownload} onClick={() => void download(format)}>
+          <button className="btn btn-accent" disabled={!canDownload} onClick={() => void download(format)}>
             {format ? t('downloadAs', { format: formatLabel(format) }) : t('download')}
           </button>
           <MoreMenu
             label={t('downloadOther')}
             trigger={<span aria-hidden="true">▾</span>}
-            triggerClass="btn btn-accent btn-sm st-download-more"
+            triggerClass="btn btn-accent st-download-more"
             disabled={!canDownload}
             items={formats.map((f) => ({ key: f, label: formatLabel(f), hint: t(describeKey(RESULT_KIND[type], f)), current: f === format, onSelect: () => void download(f) }))}
           />
@@ -646,7 +651,9 @@ export function ProjectWorkspace({ project, latest, patch, saver, saveState, onL
               <span className={`lp-hist-chev${assetsOpen ? ' open' : ''}`} aria-hidden="true">▾</span>
             </button>
           </div>
-          <button className="btn btn-ghost btn-sm st-import" onClick={() => picker.current?.click()}>↥ {t('importFiles')}</button>
+          <button className="btn btn-ghost st-import" onClick={() => picker.current?.click()}>
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /></svg>{t('importFiles')}
+          </button>
           <input ref={picker} type="file" multiple hidden accept={acceptFor(type)} onChange={(e) => { void addFiles([...(e.target.files ?? [])]); e.target.value = ''; }} />
           <p className="st-takes">{t('projectTakes', { names: takesNames(type, t) })}</p>
           <ul className="asset-list">
@@ -660,7 +667,9 @@ export function ProjectWorkspace({ project, latest, patch, saver, saveState, onL
                   draggable={!!action}
                   onDragStart={(e) => { e.dataTransfer.setData(ASSET_DRAG, a.id); e.dataTransfer.effectAllowed = 'copy'; }}
                 >
-                  <span className="asset-icon"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d={KIND_GLYPH[a.kind] ?? KIND_GLYPH.image} fill="currentColor" /></svg></span>
+                  <span className="k-tile asset-icon" style={{ '--c': lineColor(lineOfFile(a.name, a.kind as Kind)) } as CSSProperties} aria-hidden="true">
+                    {marks ? marks[a.id].letter : <svg viewBox="0 0 24 24" width="16" height="16"><path d={KIND_GLYPH[a.kind] ?? KIND_GLYPH.image} fill="currentColor" fillRule="evenodd" /></svg>}
+                  </span>
                   <span className="asset-text">
                     <span className="asset-name" title={a.name}>{a.name}</span>
                     <span className="asset-size">{formatBytes(a.blob.size)}{used.has(a.id) && <b className="asset-used">{t('fileInUse')}</b>}{misfit && <b className="asset-nouse">{t('fileNoUseTag')}</b>}</span>

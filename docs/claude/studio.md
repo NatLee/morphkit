@@ -33,10 +33,10 @@ Props `{projects, trash, onOpen, onCreate, onFiles, onBackup, onTrash, onRestore
 State also: `filter` (read through `shown = liveFilter(...)`) · `npOpen` (dialog) · `query` · `phone` (rows always, ≤640) ·
 layout `'mk-layout'` / sort `'mk-sort'` (`useStored`) · `metaPj` + facts (info dialog: `openMeta`, `metaRows`) · quota.
 **DOM**: `picker` (const, in the page OR the dialog, never both) = `.np > .pj-uses-head(h3#np-title) + .pj-uses > button.np-drop
-(files, also backups) + button.pj-use.ut-{type}×7`. `.studio.st-launcher > .st-bar (title, .pj-new, .pj-search, sort, grid|list, restore a backup)`, then
-`p.pj-explain` + picker on the first visit, otherwise `.pj-layout > aside.pj-side (nav.pj-rail > .pj-f rows · .pj-store > .pj-note + .pj-quota) +
+(files, also backups) + button.pj-use.ut-{type}×7`. `.studio.st-launcher > .st-bar (title, .pj-new, .pj-search, sort, .ed-seg grid|list, restore a backup)`, then
+`section.pj-first` (`p.pj-explain` + picker) on the first visit, otherwise `.pj-layout > aside.pj-side (nav.pj-rail > .pj-f rows · .pj-store > .pj-note + .pj-quota) +
 .pj-main (.pj-trash | .pj-empty | section.pj-group per `groupByAge` > .pj-grid|.pj-list > card(p))`.
-`card(p)` = `.pj-card > button.pj-open (.pj-thumb, .pj-tags with .type-badge + .pj-backup, .pj-name, .pj-meta, <Meter>) + <MoreMenu>`
+`card(p)` = `.pj-card[--c] > button.pj-open (.pj-thumb, .pj-name, .pj-meta, .pj-tags = type name + .pj-backup, <Meter> only when sorted by size) + <MoreMenu>`
 (project info · back up as ZIP · delete). Two hidden inputs: files (`ACCEPT`), backups (.zip); both go to `onFiles`.
 
 ## ProjectWorkspace.tsx (720) — one open project
@@ -59,8 +59,10 @@ it · remove → ConfirmDialog → `removeAsset`: `withoutAsset` + `dropAssetBuf
 **Editors** get `handle` (`EditorHandleRef`: `render`, `openExport?`, `settled?`) and, for PDF/GIF, `project` (`ProjectBinding`: `doc`, `asset`, `queue`, `onDoc(doc,
 placed)`, `onAddFiles`, `say`). Pseudo-Items for image/text/sheet are memoized (invariant 15).
 **Layout**: phones start in focus mode (`APP_MQ` = the stacked-studio media block in styles.css; invariant 24): `focus`, `assetsOpen` (bottom sheet
-behind `.st-fab`), `split` = useSplitter('morphkit-stw', 252, 200–460).
-**DOM**: `.studio > .st-bar (back · .type-badge · input.st-name · .st-saved · spacer · .st-fab · .st-download (main button + format MoreMenu) · .st-more ·
+behind `.st-fab`), `split` = useSplitter('morphkit-stw', 290, …).
+**Which page is from which file** (PDF projects): `marks` (`FileMarks`, `fileLetter` in lib/projectFiles) gives every file a letter in its line's colour, on its row and,
+through PdfEditor's `marks` prop, under each of its pages.
+**DOM**: `.studio > .st-bar (back · .k-tile.st-type · input.st-name · .st-saved · spacer · .st-fab · .st-download (main button + format MoreMenu) · .st-more ·
 .st-focus-btn) + .st-job? + .st-body > aside.st-assets (.asset-list > .asset-row[draggable] > .asset-icon + .asset-text + .asset-do + MoreMenu) +
 .split-gutter + main.st-main[.drop-hot] (editor or <StartPanel>)` · portal `.st-note` · FramePicker · BlankCanvasDialog.
 Dragging a file row uses the `ASSET_DRAG` type; the `.asset-do` button is the touch path.

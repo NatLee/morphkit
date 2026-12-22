@@ -64,8 +64,8 @@ describe('Projects page', () => {
     const user = userEvent.setup();
     open();
     await user.click(await screen.findByRole('button', { name: /Tidy and merge PDFs/ }));
-    // inside the workspace: the type badge in the bar
-    await waitFor(() => expect(document.querySelector('.st-bar .type-badge')?.textContent).toBe('PDF project'));
+    // inside the workspace: the type's tile in the bar
+    await waitFor(() => expect(document.querySelector('.st-bar .st-type')?.getAttribute('aria-label')).toBe('PDF project'));
   });
 
   it('shows the facts beside the list: count, size, where it is kept and the share of the allowance', async () => {
@@ -102,7 +102,7 @@ describe('Projects page', () => {
     await user.click(button);
     const dialog = screen.getByRole('dialog', { name: 'Start a new project: what do you want to make?' });
     await user.click(within(dialog).getByRole('button', { name: /Tidy and merge PDFs/ }));
-    await waitFor(() => expect(document.querySelector('.st-bar .type-badge')?.textContent).toBe('PDF project'));
+    await waitFor(() => expect(document.querySelector('.st-bar .st-type')?.getAttribute('aria-label')).toBe('PDF project'));
   });
 
   it('closes the new-project dialog with Escape', async () => {
@@ -143,7 +143,7 @@ describe('Projects page', () => {
     expect(db.projects[0]).toMatchObject({ name: 'notes', type: 'text' });
     expect(db.assets.map((a) => [a.name, a.kind])).toEqual([['notes.md', 'doc']]);
     // one file: straight into its workspace
-    await waitFor(() => expect(document.querySelector('.st-bar .type-badge')?.textContent).toBe('Text project'));
+    await waitFor(() => expect(document.querySelector('.st-bar .st-type')?.getAttribute('aria-label')).toBe('Text project'));
   });
 
   it('says which files cannot start a project instead of dropping them silently', async () => {

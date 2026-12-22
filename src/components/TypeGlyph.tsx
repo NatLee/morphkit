@@ -6,7 +6,7 @@ export function TypeGlyph({ type, size }: { type: ProjectType; size: number }) {
   const line = LINE_GLYPHS.has(type);
   return (
     <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true">
-      <path d={TYPE_META[type].glyph} fill={line ? 'none' : 'currentColor'} stroke={line ? 'currentColor' : 'none'} strokeWidth="1.8" />
+      <path d={TYPE_META[type].glyph} fill={line ? 'none' : 'currentColor'} fillRule="evenodd" stroke={line ? 'currentColor' : 'none'} strokeWidth="1.8" />
     </svg>
   );
 }

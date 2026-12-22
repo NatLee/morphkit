@@ -135,7 +135,7 @@ move ←/→ · dup/del/dedupe btns · .gif-delay number+applyAll; wraps ≤640)
 files (`queue`) are appended contain-fitted to the canvas, and each change of frames, captions, range, speed, format goes back through
 `onDoc(doc, placed)`. `render(fmt)` encodes for both. lib: decodeAnim, writeGifFrame, extOf, GIFEncoder, UPNG.
 
-## PdfEditor.tsx (1345) — page-list editor (modal AND Studio inline)
+## PdfEditor.tsx (1370) — page-list editor (modal AND Studio inline)
 
 **Model**: `PPage = {id, src: PageSrc, intrinsic, rotate, flipH, flipV, w, h, overlay?, notes, watermark, thumb?}` —
 `src` is a tagged union `{kind:'pdf', doc, index}` (doc = key into `docsRef: Map<string, SrcDoc{file, proxy,
@@ -185,14 +185,15 @@ Overlay / PdfPasswordModal are SIBLINGS of the overlay inside the portal — nev
 ```
 {.editor-overlay | .ie-inline-wrap} > .editor.editor-wide.pdf-editor[.ie-inline]
   .ed-head (!inline): .ed-title (.pdf-lock 🔓 when any source was encrypted) + close
-  .ed-toolbar.pdf-tools: add pages · blank · | undo redo | rotL rotR flipH flipV moveL moveR dup reverse |
-      draw-on-page · note(.active) · watermark(.active) · .pdf-del · spacer · .pdf-preview-toggle · select all/none
+  .ed-toolbar.pdf-tools (the whole document): add pages · blank · watermark(.on) · find blank pages · reverse · select all · spacer · undo redo · .pdf-preview-toggle
+  .pdf-selbar[.on] (the picked pages; keeps its place without a selection and then says how to pick): ✕ · .pdf-sel-n · .pdf-acts > .pdf-act×n via `act()`
+      (turn left/right · earlier · later · copy · draw (one page) · note (one page, preview open) · delete) · ⋯ flip H/V. App-mode: at the bottom of the screen
   [wmOpen] .pdf-wm > .pdf-wm-field×n (.pdf-wm-text input · opacity/angle/size ranges · .ed-seg center|tile ·
       .pdf-wm-btns image pick/replace/clear · .pdf-wm-color <ColorPicker>) + .pdf-wm-apply (sel/all/remove)
   .pdf-body[.with-preview] (grid minmax(0,1fr) | gutter | preview min(--pdf-prev-w 400px, 46vw); stacks ≤760)
     .pdf-grid[role=listbox] > .pdf-status | .pdf-page[data-idx](.sel .dragging .over-before/.over-after)
         .pdf-thumb > img | .spinner · .pdf-badge(image/blank) · .pdf-badge.rot (90° ↔ ↕) · .pdf-badge.deco (💬 ✎ ◈)
-        .pdf-page-foot > .pdf-check(.on) + .pdf-num + .pdf-ins
+        .pdf-page-foot > .pdf-check(.on) + .pdf-from (letter of its file, projects only: `marks` prop) + .pdf-num + .pdf-ins
     .split-gutter.pdf-gutter (drag width) + aside.pdf-preview[aria-hidden] > .pdf-preview-bar (prev · n/total · next · .pdf-dims) + .pdf-preview-stage[.noting]
         > .pdf-preview-page{aspect-ratio} > img + button.pdf-note-pin×n(.active) + [.pdf-notes > .pdf-note-row
         (.pdf-note-idx + textarea + delete)]
@@ -201,7 +202,7 @@ Overlay / PdfPasswordModal are SIBLINGS of the overlay inside the portal — nev
 Overlay .editor.mini-modal.pdf-export: .pdf-x-row scope .ed-seg · split check · title/author ·
   encrypt check → .pdf-x-pw (user/owner password) · pdfDecryptNote · foot
 ```
-i18n: the pdf* key family (+ mergePdf/mergePdfTip in the App batch bar, kindPdf/mxEditPdf in
+i18n: the pdf* key family (+ mergePdf/mergePdfTip in the App list head, kindPdf/mxEditPdf in
 FileCard/FormatExplorer, typePdf/typePdfDesc for the project type).
 
 ## PdfPasswordModal.tsx (87)
@@ -228,7 +229,7 @@ image, survives docx/pptx/pdf export). Popovers via `pop` state ('table'|'qr'), 
 State: mode · text · orig (dirty check) · sheetName · html · loaded/error/busy · view split|source|preview
 (initial view = 'source' when the APP_MQ media condition matches — a half-split is cramped on phones) · wrap.
 The md-bar icons are ALL monochrome SVG/text glyphs (link/image/clock/task were color emoji — banned:
-they clash with the Cyberdeck palette and iOS renders them full-color).
+they clash with the palette and iOS renders them full-color).
 `save()` → `docSave(original, mode, text, sheetName)` regenerates the ORIGINAL format (docx/pptx/xlsx rebuilt) →
 App saveEditedDoc (replaces the item file, status ready, like images). Keys: Tab inserts \t, Ctrl+S saves, Esc closes.
 DOM: `.editor-overlay > .editor.editor-wide.doc-editor.view-* > .ed-head + .ed-toolbar.doc-tools (.chip mode ·

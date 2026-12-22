@@ -53,8 +53,9 @@ function ClipWave({ assetId, offset, duration, zoom, ver }: {
     g.clearRect(0, 0, w, 52);
     const buf = getCachedBuffer(assetId);
     if (!buf) return;
-    const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#38dfff';
-    g.fillStyle = accent;
+    // the clip's own line colour (CSS)
+    const wave = getComputedStyle(c).color;
+    g.fillStyle = wave;
     g.globalAlpha = 0.75;
     const pk = peaks(buf, offset, duration, w);
     for (let x = 0; x < w; x++) {

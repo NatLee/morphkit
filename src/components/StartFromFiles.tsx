@@ -80,12 +80,12 @@ export function useStartFromFiles({ onOpen, say }: { onOpen: (made: ProjectRec[]
         <div className="start-options">
           {ask.types.map((type, i) => (
             <button key={type} type="button" autoFocus={i === 0} className={`start-option ut-${type}`} onClick={() => void make(ask.files, type)}>
-              <TypeGlyph type={type} size={20} />
+              <span className="k-tile" aria-hidden="true"><TypeGlyph type={type} size={22} /></span>
               <span><b>{t(TYPE_META[type].useKey)}</b><small>{t(`together_${type}`)}</small></span>
             </button>
           ))}
           <button type="button" className="start-option" onClick={() => void make(ask.files, 'each')}>
-            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg>
+            <span className="k-tile" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg></span>
             <span><b>{t('startEach')}</b><small>{t('startEachHint', { n: String(ask.files.length) })}</small></span>
           </button>
         </div>

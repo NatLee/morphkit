@@ -5,9 +5,9 @@
 [English](README.md) | [繁體中文](README.zh-TW.md)
 
 [![Deploy to GitHub Pages](https://github.com/NatLee/morphkit/actions/workflows/deploy.yml/badge.svg)](https://github.com/NatLee/morphkit/actions/workflows/deploy.yml)
-[![Live site](https://img.shields.io/badge/live-natlee.github.io%2Fmorphkit-38dfff)](https://natlee.github.io/morphkit/)
-![Vite + React + TypeScript](https://img.shields.io/badge/Vite%20%2B%20React%2018%20%2B%20TypeScript-0a0e1c)
-[![License: MIT](https://img.shields.io/badge/license-MIT-a3e635)](LICENSE)
+[![Live site](https://img.shields.io/badge/live-natlee.github.io%2Fmorphkit-ffcb05)](https://natlee.github.io/morphkit/)
+![Vite + React + TypeScript](https://img.shields.io/badge/Vite%20%2B%20React%2018%20%2B%20TypeScript-15181c)
+[![License: MIT](https://img.shields.io/badge/license-MIT-0b66b0)](LICENSE)
 
 MorphKit is a file converter and a set of small editors that run entirely in your browser. Drop in
 images, audio, video, PDFs or documents, pick an output format, and download the result — nothing is
@@ -18,15 +18,15 @@ installed as an app (PWA).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/start-en-dark.webp">
-  <img alt="The MorphKit home page: a drop zone, three projects to continue, and the &quot;I have a ___ file and want to…&quot; panel showing what Video to MP3 does and what it lets you adjust" src="docs/images/start-en-light.webp">
+  <img alt="The MorphKit home page: the drop area, three projects to continue, and a route map of what a video can become, with MP3 chosen and what it lets you adjust" src="docs/images/start-en-light.webp">
 </picture>
 
-Add files, and each one gets a card: the output format, the three jobs most often done with that kind
-of file, and its own options.
+Converting works like changing trains: a round stop is where a file starts, a square one is where it changes to
+another kind. Add files, and each one gets a row with its own trip: what it is, what it becomes, and how far it got.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-en-dark.webp">
-  <img alt="Six files in the list: an image and a GIF already converted, a PDF, a note, an audio file and a video set to stay under 25 MB" src="docs/images/home-en-light.webp">
+  <img alt="Five files in the list: an image, a GIF and a note already converted, a PDF and an audio file waiting" src="docs/images/home-en-light.webp">
 </picture>
 
 ## What it converts
@@ -57,12 +57,12 @@ of file, and its own options.
   Excel / ODS and JSON. PDF output embeds Noto fonts so the text stays selectable, including CJK.
 - File details per type: dimensions, duration, bitrate, page count, word count, photo EXIF with GPS
   and a map link, and QR codes found inside images.
-- **"I have a ___ file and want to…"** on the home page: pick the kind of file you have and see the jobs
-  people do with it (such as "Add page numbers to a PDF", "Shrink a video under 25 MB" or "Image to
-  text"), every format it can become, what each conversion needs first and what it lets you adjust. One
-  click sets it up for the files you drop next. A search box finds extensions and jobs, and "All formats"
-  shows the whole map as a table. Or add the file first: each card suggests the three jobs most often
-  done with that kind of file.
+- **"I have a ___ file, to become…"** on the home page: pick the kind of file you have and a route map shows
+  every format it can become, what each conversion needs first and what it lets you adjust. Pick one, choose
+  your files, done. The usual jobs (such as "Add page numbers to a PDF", "Shrink a video under 25 MB" or
+  "Image to text") are one click too. A search box finds extensions and jobs, and "All formats" shows the
+  whole map as a table. Or add the file first: *Adjust* on its row suggests the three jobs most often done
+  with that kind of file.
 - **Continue**: when you have projects, the three you changed last are one click away on the home page.
 - Paste with Ctrl+V: a file or screenshot joins the list, plain text becomes a new Markdown note.
 - **Fit to a file size** for upload limits: pick a target (100 KB – 5 MB for images, 10 – 100 MB for
@@ -77,10 +77,10 @@ of file, and its own options.
   or −23 for broadcast. It measures the sound first and then moves the whole level once, so nothing
   gets squashed; the sound of MP4 / WebM output is levelled too.
 - **Sizes you can see**: every finished conversion draws the result against the original ("65% smaller",
-  with the size target as a tick), the list shows how its bytes split by file type, and the Projects
+  with the size target as a tick), the list adds up what the conversions saved, and the Projects
   page shows where the space goes, how much of the browser's allowance it is, and a countdown for
   each project in the trash.
-- **Options per file**: every card lists the settings that change its own conversion (a size target for
+- **Options per file**: *Adjust* lists the settings that change this file's own conversion (a size target for
   this video, loudness for that recording) and shows what differs from the defaults as chips you can
   remove. The drawer holds the defaults for new files.
 - A settings drawer for image size caps, size targets and the text recognition language, audio
@@ -100,7 +100,7 @@ of file, and its own options.
 
 **Projects** (called Studio until November 2026) are for putting several files together, and for work you come back to: contracts and scans merged into one PDF, a podcast episode, a poster, a video with new music.
 
-- **Open anything as a project**: every file on the home page has the button. Pick several and you choose: all in one project, or one each.
+- **Open anything as a project**: every file on the home page can, from its ⋯ menu, or the whole list at once. With several and you choose: all in one project, or one each.
 - **Everything goes in**: drop, paste or add files at any time. A PDF project takes PDFs, photos, Word files and spreadsheets and joins them in order; an audio project gives each recording its own track and can line them up one after another. An empty project lists what goes in and what each file becomes; a file it has no use for is named, with the project it belongs in.
 - **It saves itself.** There is no save button: pages, layers, captions and tracks are still there when you come back, and your original files stay untouched.
 - **One download button** with every format the home page can make from the result: a PDF project also downloads as PNG, Word or text, a mix as MP3 or FLAC, a video as GIF.
@@ -162,7 +162,7 @@ Your files never leave the browser. The app does make a few network requests:
   (if that fails, the PDF falls back to rendered pages);
 - the text recognition engine and language data (about 4–8 MB) from jsDelivr, the first time you
   read text from an image or a scanned PDF, and only after you agree in a dialog;
-- the interface fonts (Chakra Petch and IBM Plex) from Google Fonts.
+- the interface fonts (Barlow and Chakra Petch) from Google Fonts.
 
 The HEIC decoder (about 1.5 MB) comes from this site itself, the first time you add an iPhone photo.
 
@@ -176,7 +176,7 @@ The HEIC decoder (about 1.5 MB) comes from this site itself, the first time you 
   comes out with mistakes, and there is no "searchable PDF" output yet.
 - Canvas WEBP export does not work in older Safari; copying results to the clipboard needs HTTPS.
 - A video size target needs the clip's length, which comes from the browser. For a file the browser
-  cannot play (some AVI / WMV / FLV), the card asks you to turn the target off instead of guessing.
+  cannot play (some AVI / WMV / FLV), the row asks you to turn the target off instead of guessing.
 
 ## Working on the code
 
@@ -202,7 +202,7 @@ when a file in `src/` has no line in `CLAUDE.md`, or when the three interface la
 different keys. Update a map in the same commit as the code it describes.
 
 The README pictures are in [`docs/images/`](docs/images/). The screenshots come from a script that drives the app
-in headless Edge; they were last taken on 2026-12-22, after the projects rework (the start page on 2026-11-18). [`cover.html`](docs/images/cover.html) is
+in headless Edge; they were last taken on 2026-12-23, after the redesign. [`cover.html`](docs/images/cover.html) is
 the source of the cover and says how to render it again.
 
 ## License

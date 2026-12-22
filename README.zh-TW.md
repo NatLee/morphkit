@@ -5,9 +5,9 @@
 [English](README.md) | [繁體中文](README.zh-TW.md)
 
 [![Deploy to GitHub Pages](https://github.com/NatLee/morphkit/actions/workflows/deploy.yml/badge.svg)](https://github.com/NatLee/morphkit/actions/workflows/deploy.yml)
-[![線上版](https://img.shields.io/badge/live-natlee.github.io%2Fmorphkit-38dfff)](https://natlee.github.io/morphkit/)
-![Vite + React + TypeScript](https://img.shields.io/badge/Vite%20%2B%20React%2018%20%2B%20TypeScript-0a0e1c)
-[![授權：MIT](https://img.shields.io/badge/license-MIT-a3e635)](LICENSE)
+[![線上版](https://img.shields.io/badge/live-natlee.github.io%2Fmorphkit-ffcb05)](https://natlee.github.io/morphkit/)
+![Vite + React + TypeScript](https://img.shields.io/badge/Vite%20%2B%20React%2018%20%2B%20TypeScript-15181c)
+[![授權：MIT](https://img.shields.io/badge/license-MIT-0b66b0)](LICENSE)
 
 MorphKit 是一個完全在瀏覽器裡執行的轉檔工具，附帶幾個小型編輯器。把圖片、音訊、影片、PDF 或文件丟進來，選好輸出格式就能下載。檔案不會上傳，因為根本沒有伺服器。整個網站都是靜態檔案，直接放在 GitHub Pages 就能用，也可以安裝成 App（PWA）。
 
@@ -15,14 +15,14 @@ MorphKit 是一個完全在瀏覽器裡執行的轉檔工具，附帶幾個小�
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/start-zh-dark.webp">
-  <img alt="MorphKit 首頁：丟檔案的區域、可以接著做的三個專案，以及「我有＿檔，想要…」面板，顯示影片轉 MP3 會做什麼、可以調哪些選項" src="docs/images/start-zh-light.webp">
+  <img alt="MorphKit 首頁：丟檔案的區域、可以接著做的三個專案，以及一張路線圖，畫出影片能轉成哪些格式，目前選的是 MP3" src="docs/images/start-zh-light.webp">
 </picture>
 
-丟進檔案後，每個檔案是一張卡片：輸出格式、這種檔案最常做的三件事，還有它自己的選項。
+轉檔就像轉乘：圓形是起點站，方形是換到另一種檔案的轉乘站。丟進檔案後，每個檔案自己一列，看得到它是什麼、要變成什麼、轉到哪裡了。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-zh-dark.webp">
-  <img alt="清單裡有六個檔案：圖片和 GIF 已經轉好，另外有 PDF、筆記、音檔，以及一支設定成壓到 25 MB 以內的影片" src="docs/images/home-zh-light.webp">
+  <img alt="清單裡有五個檔案：圖片、GIF 和筆記已經轉好，PDF 和音檔還沒轉" src="docs/images/home-zh-light.webp">
 </picture>
 
 ## 能轉哪些格式
@@ -41,14 +41,14 @@ MorphKit 是一個完全在瀏覽器裡執行的轉檔工具，附帶幾個小�
 - PDF 頁面轉成 PNG / JPG / WEBP（多頁時打包成 ZIP）；PDF 文字可以轉成 TXT / DOCX / Markdown / HTML。有密碼的 PDF 在記憶體裡解鎖，密碼不會被存起來。
 - 文件統一先轉成清理過的 HTML，再轉成目標格式：支援 Word、PowerPoint、Markdown、HTML、純文字、CSV / TSV、Excel / ODS 和 JSON。輸出 PDF 時會嵌入 Noto 字型，文字可以選取，中日韓文也沒問題。
 - 依檔案類型顯示資訊：尺寸、長度、位元率、頁數、字數，照片的 EXIF 和 GPS（附地圖連結），以及圖片裡的 QR Code。
-- **首頁的「我有＿檔，想要…」**：選你手上的檔案類型，就看到常做的事（例如「PDF 加頁碼」「影片壓到 25 MB 以內」「圖片轉文字」）、能轉成的每一種格式、每種轉換需要先下載什麼，以及可以調哪些選項。點一下就設定好，接著丟進來的檔案都照這個轉。搜尋框可以找副檔名和想做的事，「一覽表」把全部格式畫成一張表。也可以先丟檔案，每張卡片會列出這種檔案最常做的三件事。
+- **首頁的「我有＿檔，想轉成…」**：選你手上的檔案類型，路線圖會畫出能轉成的每一種格式、需要先下載什麼、可以調哪些選項。選好格式、挑檔案，就開始轉。常做的事（例如「PDF 加頁碼」「影片壓到 25 MB 以內」「圖片轉文字」）也是點一下就好。搜尋框可以找副檔名和想做的事，「全部格式一覽」把全部格式畫成一張表。也可以先丟檔案，再按那一列的「調整」，會列出這種檔案最常做的三件事。
 - **繼續做**：有專案時，首頁會列出最近改過的三個，點一下就回到專案裡。
 - 按 Ctrl+V 貼上：檔案或截圖會加進清單；純文字會變成一份新的 Markdown 筆記。
 - **壓到指定大小**，給有上傳限制的地方用：選一個目標（圖片 100 KB～5 MB、影片 10～100 MB），每張圖都會壓到這個大小以下（先降品質，不夠才縮尺寸）；MP4 / WebM 會依片長算出位元率，讓檔案落在目標以下。大小用十進位算，「500 KB」就是 500,000 bytes，不管網站用哪種算法都不會超過。
 - **文字辨識（OCR）**：把照片或截圖裡的字抓出來（圖片轉 TXT）；掃描的 PDF 轉成 TXT、Markdown、HTML 或 Word 時，沒有文字的頁面也會用同樣的方式辨識。支援繁體中文、簡體中文、日文、韓文和英文。辨識引擎和語言資料（約 4～8 MB）要你同意才會下載，只下載一次，存在瀏覽器裡；檔案本身不會離開你的電腦。
 - **音量標準化**：讓每個檔案一樣大聲，可選串流平台（−14 LUFS）、Podcast（−16）或電視廣播（−23）。先量一遍再整體調高或調低一次，不會把聲音壓扁；MP4 / WebM 的聲音也會一起調。
-- **大小看得見**：每個轉好的檔案會畫出結果和原始檔的對比（例如「小了 65%」，有設目標大小時標出目標線）；清單會顯示各類型檔案佔多少；專案頁會顯示空間用在哪、佔瀏覽器上限多少，垃圾桶裡每個專案有倒數條。
-- **每個檔案有自己的選項**：每張卡片會列出影響它這次轉檔的設定（這支影片的目標大小、那段錄音的音量），跟預設不一樣的會顯示成可以拿掉的標籤。設定面板放的是新檔案的預設值。
+- **大小看得見**：每個轉好的檔案會畫出結果和原始檔的對比（例如「小了 65%」，有設目標大小時標出目標線）；清單會加總轉完省了多少；專案頁會顯示空間用在哪、佔瀏覽器上限多少，垃圾桶裡每個專案有倒數條。
+- **每個檔案有自己的選項**：按「調整」會列出影響這個檔案的設定（這支影片的目標大小、那段錄音的音量），跟預設不一樣的會顯示成可以拿掉的標籤。設定面板放的是新檔案的預設值。
 - 設定面板：圖片最長邊、目標大小和文字辨識語言；音訊位元率、VBR、取樣率、聲道、音量標準化；影片 CRF、目標大小、preset、解析度、幀率；GIF 幀率和寬度；PDF 轉圖解析度；文件頁面大小。
 
 **編輯器**（按檔案上的「編輯」）
@@ -64,7 +64,7 @@ MorphKit 是一個完全在瀏覽器裡執行的轉檔工具，附帶幾個小�
 
 **專案**（2026 年 11 月以前叫 Studio）用來把好幾個檔案做成一個成品，或是分幾次慢慢做：把合約和掃描檔合併成一份 PDF、剪一集 Podcast、做海報、替影片換配樂。
 
-- **什麼檔案都能開成專案**：首頁每個檔案都有「開成專案」。一次選好幾個時，可以選擇全部放進同一個專案，或各開一個。
+- **什麼檔案都能開成專案**：首頁每個檔案的「⋯」選單裡都有「開成專案」，也可以把整份清單一次開成專案。有好幾個檔案時，可以選擇全部放進同一個專案，或各開一個。
 - **什麼都能放進來**：隨時可以拖放、貼上或加入檔案。PDF 專案收 PDF、照片、Word 和試算表，照順序接成一份；音訊專案會給每段錄音一條音軌，也能一鍵前後接起來。空的專案會列出能放哪些檔案、放進去會變成什麼；放了用不到的檔案，會說明原因並問你要不要另外開專案。
 - **會自己存檔**，沒有「儲存」按鈕。頁面、圖層、字幕和音軌下次打開都還在，原始檔也不會被改到。
 - **一顆下載按鈕**，首頁能轉的格式這裡都有：PDF 專案也能下載成 PNG、Word 或純文字，混音可以存成 MP3 或 FLAC，影片可以存成 GIF。
@@ -121,7 +121,7 @@ service worker（讓網站能安裝、離線開啟的背景程式）只在正式
 - 第一次轉音訊或影片時，從 unpkg 下載 ffmpeg 核心（約 31 MB）。
 - 文件轉成「文字可選取」的 PDF 時，從 Google Fonts 下載需要的 Noto 字型片段。下載失敗時會改用圖片頁面輸出。
 - 第一次辨識圖片或掃描 PDF 裡的文字時，從 jsDelivr 下載辨識引擎和語言資料（約 4～8 MB）；會先跳出對話框，你同意才下載。
-- 介面字型（Chakra Petch、IBM Plex）來自 Google Fonts。
+- 介面字型（Barlow、Chakra Petch）來自 Google Fonts。
 
 第一次加入 iPhone 照片（HEIC）時，會從本站下載 HEIC 解碼器（約 1.5 MB）。
 
@@ -132,7 +132,7 @@ service worker（讓網站能安裝、離線開啟的背景程式）只在正式
 - 動畫圖片最多解碼 300 格，更長的 GIF 會被截斷。
 - PDF 轉 TXT / DOCX / Markdown / HTML 讀的是文字層；沒有文字層的頁面（掃描頁）會用 OCR 辨識。辨識出來的只有純文字：表格、分欄和字型不會還原，字太小或太模糊會認錯，目前也還不能輸出「可搜尋的 PDF」。
 - 舊版 Safari 不支援 Canvas 輸出 WEBP；把結果複製到剪貼簿需要 HTTPS。
-- 影片的目標大小要知道片長，片長是瀏覽器讀出來的。瀏覽器播不了的檔案（部分 AVI / WMV / FLV），卡片會請你先關掉目標大小，不會用猜的。
+- 影片的目標大小要知道片長，片長是瀏覽器讀出來的。瀏覽器播不了的檔案（部分 AVI / WMV / FLV），那一列會請你先關掉目標大小，不會用猜的。
 
 ## 參與開發
 
@@ -153,7 +153,7 @@ service worker（讓網站能安裝、離線開啟的背景程式）只在正式
 
 地圖裡寫到的檔案、函式或 CSS class 已經不存在、`src/` 裡有檔案在 `CLAUDE.md` 沒有對應的一行，或三種介面語言的字串鍵不一致時，`npm run check:context` 都會失敗。改程式時，請在同一個 commit 更新對應的地圖。
 
-README 用到的圖片在 [`docs/images/`](docs/images/)。截圖是用腳本在 headless Edge 裡操作 App 拍的，最後一次是 2026-12-22 專案改版之後（首頁起始畫面是 2026-11-18）。封面的原始檔是 [`cover.html`](docs/images/cover.html)，檔頭寫了怎麼重新產生。
+README 用到的圖片在 [`docs/images/`](docs/images/)。截圖是用腳本在 headless Edge 裡操作 App 拍的，最後一次是 2026-12-23 換新外觀之後。封面的原始檔是 [`cover.html`](docs/images/cover.html)，檔頭寫了怎麼重新產生。
 
 ## 授權
 

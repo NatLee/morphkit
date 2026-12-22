@@ -212,7 +212,6 @@ export function ProjectList({ projects, trash, onOpen, onCreate, onFiles, onBack
         <h3 id="np-title">{t(projects.length ? 'pjUsesMore' : 'pjUsesFirst')}</h3>
         <span>{t('pjTypeFixed')}</span>
       </div>
-      <div className="pj-uses">
         <button
           type="button"
           className={`np-drop${npHot ? ' hot' : ''}`}
@@ -221,15 +220,17 @@ export function ProjectList({ projects, trash, onOpen, onCreate, onFiles, onBack
           onDragLeave={() => setNpHot(false)}
           onDrop={(e) => { e.preventDefault(); e.stopPropagation(); setNpHot(false); take([...e.dataTransfer.files]); }}
         >
-          <b>{t('npFromFile')}</b>
-          <span>{t('npFromFileHint')}</span>
+          <svg className="dz-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0 5-5m-5 5-5-5M4 20h16" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          <span><b>{t('npFromFile')}</b><small>{t('npFromFileHint')}</small></span>
         </button>
+      <div className="pj-uses">
         {PROJECT_TYPES.map((tp) => (
-          <button key={tp} className={`pj-use ut-${tp}`} onClick={() => onCreate(tp)}>
-            <span className="pj-use-title"><TypeGlyph type={tp} size={16} />{t(TYPE_META[tp].useKey)}</span>
+          <button key={tp} type="button" className={`pj-use ut-${tp}`} onClick={() => onCreate(tp)}>
+            <span className="k-tile"><TypeGlyph type={tp} size={22} /></span>
+            <span className="type-name">{t(TYPE_META[tp].labelKey)}</span>
+            <b>{t(TYPE_META[tp].useKey)}</b>
             <span className="pj-use-desc">{t(TYPE_META[tp].descKey)}</span>
             <span className="pj-use-takes">{t('projectTakes', { names: takesNames(tp, t) })}</span>
-            <span className={`type-badge tb-${tp}`}>{t(TYPE_META[tp].labelKey)}</span>
           </button>
         ))}
       </div>
@@ -249,19 +250,20 @@ export function ProjectList({ projects, trash, onOpen, onCreate, onFiles, onBack
                 ? <video src={thumbs[p.id].url} muted preload="metadata" />
                 : <img src={thumbs[p.id].url} alt="" draggable={false} />
             ) : (
-              <TypeGlyph type={ty} size={26} />
+              <TypeGlyph type={ty} size={32} />
             )}
           </span>
           <span className="pj-body">
-            <span className="pj-tags">
-              <span className={`type-badge tb-${ty}`}>{t(TYPE_META[ty].labelKey)}</span>
-              <span className={`pj-backup bk-${bk}`} title={t(`backup_${bk}`)}>{t(`backup_${bk}`)}</span>
-            </span>
             <span className="pj-name">{p.name}</span>
             <span className="pj-meta">
               {new Date(p.updatedAt).toLocaleDateString()} · {t('filesCount', { n: String(pjStats[p.id]?.n ?? 0) })} · {formatBytes(bytes)}
             </span>
-            {projects.length > 1 && <Meter value={bytes} max={largestBytes} label={t('sizeOfLargest', { size: formatBytes(bytes) })} />}
+            <span className="pj-tags">
+              <span className={`type-name ut-${ty}`}>{t(TYPE_META[ty].labelKey)}</span>
+              <span className={`pj-backup bk-${bk}`} title={t(`backup_${bk}`)}>{t(`backup_${bk}`)}</span>
+            </span>
+            {/* a bar only where sizes are being compared */}
+            {sortBy === 'size' && projects.length > 1 && <Meter value={bytes} max={largestBytes} label={t('sizeOfLargest', { size: formatBytes(bytes) })} />}
           </span>
         </button>
         <MoreMenu
@@ -326,7 +328,7 @@ export function ProjectList({ projects, trash, onOpen, onCreate, onFiles, onBack
               <option value="name">{t('sortName')}</option>
               <option value="size">{t('sortSize')}</option>
             </select>
-            {!phone && <div className="st-tabs" role="group">
+            {!phone && <div className="ed-seg" role="group">
               <button className={layout === 'grid' ? 'active' : ''} onClick={() => setLayout('grid')} title={t('layoutGrid')} aria-label={t('layoutGrid')}>
                 <svg viewBox="0 0 24 24" width="14" height="14"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg>
               </button>
@@ -343,10 +345,10 @@ export function ProjectList({ projects, trash, onOpen, onCreate, onFiles, onBack
 
       {projects.length === 0 && trash.length === 0 ? (
         // first visit: say what a project is, and offer the ways to start one right here
-        <>
+        <section className="pj-first">
           <p className="pj-explain">{t('pjExplain')}</p>
           {picker}
-        </>
+        </section>
       ) : (
         <div className="pj-layout">
           <aside className="pj-side">
@@ -358,7 +360,7 @@ export function ProjectList({ projects, trash, onOpen, onCreate, onFiles, onBack
               )}
               {(counts.unsaved > 0 || trash.length > 0) && <p className="pj-rail-h">{t('pjRailState')}</p>}
               {counts.unsaved > 0 && railRow('unsaved', t('pjFilterUnsaved'), { warn: true })}
-              {trash.length > 0 && railRow('trash', t('trashTitle'), { color: 'var(--ink-faint)', bytes: trashBytes })}
+              {trash.length > 0 && railRow('trash', t('trashTitle'), { color: 'var(--line-strong)', bytes: trashBytes })}
             </nav>
             {/* the facts: how much is kept, that it lives in this browser, and how much of its allowance that is */}
             <div className="pj-store">
@@ -387,7 +389,7 @@ export function ProjectList({ projects, trash, onOpen, onCreate, onFiles, onBack
                 <ul className="pj-trash-list">
                     {shownTrash.map((p) => (
                       <li key={p.id}>
-                        <span className={`type-badge tb-${p.type ?? 'audio'}`}>{t(TYPE_META[p.type ?? 'audio'].labelKey)}</span>
+                        <span className={`type-name ut-${p.type ?? 'audio'}`}>{t(TYPE_META[p.type ?? 'audio'].labelKey)}</span>
                         <span className="pj-trash-name">{p.name}</span>
                         <Meter
                           value={trashDaysLeft(p, Date.now())}
@@ -405,10 +407,10 @@ export function ProjectList({ projects, trash, onOpen, onCreate, onFiles, onBack
                 </ul>
               </section>
             ) : projects.length === 0 ? (
-              <>
+              <section className="pj-first">
                 <p className="pj-explain">{t('pjExplain')}</p>
                 {picker}
-              </>
+              </section>
             ) : (
               <>
                 {!sortedProjects.length && <p className="pj-empty">{t('pjNoMatch', { q: query.trim() })}</p>}

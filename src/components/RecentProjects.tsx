@@ -33,7 +33,7 @@ export function RecentProjects({ onOpen, onAll }: { onOpen: (id: string) => void
           const ty = typeOf(p);
           return (
             <button key={p.id} type="button" className="recent-pj" style={{ '--c': TYPE_META[ty].color } as CSSProperties} onClick={() => onOpen(p.id)}>
-              <TypeGlyph type={ty} size={18} />
+              <span className="k-tile"><TypeGlyph type={ty} size={22} /></span>
               <span>
                 <b>{p.name}</b>
                 <small>{t(TYPE_META[ty].labelKey)} · {new Date(p.updatedAt).toLocaleDateString()}</small>
@@ -42,7 +42,7 @@ export function RecentProjects({ onOpen, onAll }: { onOpen: (id: string) => void
           );
         })}
       </div>
-      <button type="button" className="recent-all" onClick={onAll}>{t('recentAll')}</button>
+      <button type="button" className="link-btn" onClick={onAll}>{t('recentAll')}</button>
     </section>
   );
 }

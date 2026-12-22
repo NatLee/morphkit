@@ -102,10 +102,9 @@ describe('file card options', () => {
   beforeEach(() => { localStorage.clear(); localStorage.setItem('morphkit-lang', 'en'); });
   afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
-  it('says a new file uses the defaults, and opens its own controls on demand', async () => {
+  it('opens the file’s own controls on demand', async () => {
     const user = userEvent.setup();
     card();
-    expect(screen.getByText('using the defaults')).toBeTruthy();
     expect(screen.queryByLabelText(/^Target file size/)).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Adjust' }));
     // only what changes a video → MP4 conversion; an audio-only setting is not offered
@@ -118,7 +117,6 @@ describe('file card options', () => {
   it('shows each override as a chip that puts the default back', async () => {
     const user = userEvent.setup();
     card({ opts: { videoTargetSize: 25e6, audioLoudness: -16 } });
-    expect(screen.queryByText('using the defaults')).toBeNull();
     expect(screen.getByText(/Target file size：25 MB/)).toBeTruthy();
     expect(screen.getByText(/Loudness：Podcast \(−16 LUFS\)/)).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Target file size: back to the default' }));
@@ -135,17 +133,19 @@ describe('file card options', () => {
     expect((screen.getByLabelText(/Video quality CRF/) as HTMLInputElement).disabled).toBe(true);
   });
 
-  it('has no options row when nothing can be changed', () => {
-    card({ file: new File(['x'], 'logo.png', { type: 'image/png' }), kind: 'image', target: 'ico' });
-    expect(screen.queryByText('Options')).toBeNull();
+  it('has no Adjust button when nothing can be changed', () => {
+    card({ file: new File(['x'], 'notes.md', { type: 'text/markdown' }), kind: 'doc', target: 'html' });
+    expect(screen.queryByRole('button', { name: 'Adjust' })).toBeNull();
   });
 
-  it('keeps Edit and "Open as project" in the row and moves the rest into one menu', async () => {
+  it('keeps Edit in the row and the rest in one menu, "Open as project" first', async () => {
     const user = userEvent.setup();
     card();
     expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy();
-    // Regression: this was "Save as project" inside the menu, where nobody found it
-    await user.click(screen.getByRole('button', { name: 'Open as project' }));
+    // the list's own "Open as project" button is always in sight (App); this is the one for a single file
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    expect(screen.getAllByRole('menuitem')[0].textContent).toContain('Open as project');
+    await user.click(screen.getByRole('menuitem', { name: /^Open as project/ }));
     expect(calls.project).toHaveBeenCalledWith(expect.objectContaining({ id: 'f1' }));
     await user.click(screen.getByRole('button', { name: 'More' }));
     expect(screen.getByRole('menuitem', { name: /File details/ })).toBeTruthy();

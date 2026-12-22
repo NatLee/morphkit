@@ -60,18 +60,20 @@ and i18n key or `{placeholder}` gaps. Rules, triggers, and rationale: `docs/clau
 
 | File | Role |
 |---|---|
-| `App.tsx` | All app state: items list, settings, scheduler (counting semaphore capped at `settings.concurrency`), engine banners, editors routing, batch bar, ZIP download (fflate), global Ctrl+V paste (files join the list; plain text becomes a note-N.md via `addNote`) |
+| `App.tsx` | All app state: items list, settings, scheduler (counting semaphore capped at `settings.concurrency`), engine banners, editors routing, list head (counts, convert/merge/download all), ZIP download (fflate), global Ctrl+V paste (files join the list; plain text becomes a note-N.md via `addNote`) |
 | `types.ts` | `Item` (per-file state incl. `edit`, `edited`, `meta`, `outUrl`, `error` = ConvertError key, `pdfPassword`), `MediaEdit` (trim/volume/speed/rotate/mute/audioTrack), `Status` |
 | `i18n.tsx` | Custom context. THREE dicts: zh / en / ja — **every new UI string needs all 3 keys** |
-| `styles.css` | Design system "Cyberdeck": circuit-grid ground + scanlines, neon signal palette (`--paint-*`), `--glow`/`--accent-ink` tokens, synthwave hero, Chakra Petch display, IBM Plex Sans/Mono, light default theme. All editors' CSS lives here too |
-| `components/Hero.tsx` | Home headline (tagline + title) only; folds away once files are listed |
-| `components/FormatExplorer.tsx` | Home "I have a ___ file and want to…": kind buttons (+ document sub-types), the formats that open, the jobs (lib/tasks), the outputs with what each needs and lets you adjust, "set it up" (a format pick = `formatTask`), a search box (extensions, outputs, jobs) and an "all formats" table (rows = what you have, columns = outputs). Everything from lib/formatMap |
+| `styles.css` | The whole look, "transfer map" (see Design language): tokens for both themes, then every component's CSS, editors included |
+| `components/BrandMark.tsx` | The mark: round station, line, square station. Also drawn by index.html (favicon), `scripts/gen-icons.mjs` and `docs/images/cover.html` |
+| `components/Hero.tsx` | The black sign on the home page: what this is + the drop area as its child; only the drop strip once files are listed |
+| `components/FormatExplorer.tsx` | Home "I have a ___ file, to become…": the kinds, then a route map of what the kind can become (one branch per line, one station per output, `branchesOf`), what the chosen one does, needs and lets you adjust, and the button that opens the file picker (a format pick = `formatTask`); the usual jobs (lib/tasks), a search box and an "all formats" table. Everything from lib/formatMap |
 | `components/RecentProjects.tsx` | Home "Continue": the `RECENT_PROJECTS` (3) projects changed last, one click into each (App `openProject`); only when there are projects |
-| `components/DropZone.tsx` | Accepts every extension `detectKind` knows (`ACCEPT`), multi-file, and project backups (.zip); optional blank-note link |
-| `components/FileCard.tsx` | Thumbnail, chips, edit/convert/download/copy-to-clipboard buttons, the file's own options (override chips + the controls that apply to its conversion), "open as project", a "more" menu (file details), warnings, ConvertError message |
+| `components/DropZone.tsx` | The drop area on the sign: drop, click (`onBrowse`: App owns the one file input), blank-note button |
+| `components/RouteLine.tsx` | One conversion as a journey: round station → line that fills → station of the result (square = it changed lines) |
+| `components/FileCard.tsx` | One row of the list: thumbnail and facts, RouteLine + target, result, convert/download · edit · adjust · "⋯" (open as project, copy, details, remove); under it the file's own options (override chips always in sight), warnings, ConvertError message |
 | `components/SettingsPanel.tsx` | The drawer: every setting as the DEFAULT for new files, drawn section by section from `lib/settingFields`; only ever mounted inside the drawer |
 | `components/SettingControl.tsx` | One setting as a form control (select / range / check) from its `SettingField` description — shared by the drawer and the file cards |
-| `components/SizeViz.tsx` | The size pictures: `SizeCompare` (source vs result on one scale, size target as a tick), `StackBar` (one total split into coloured parts + a legend with the numbers), `Meter` (one quantity against its limit). Numbers come from `lib/sizeStats` |
+| `components/SizeViz.tsx` | The size pictures: `SizeCompare` (source vs result on one scale, size target as a tick), `Meter` (one quantity against its limit). Numbers come from `lib/sizeStats` |
 | `components/InstallPrompt.tsx` | PWA install card: `beforeinstallprompt` capture (Android/desktop) or iOS share-hint; 14-day dismiss (localStorage `morphkit-install-dismissed`); hidden when standalone |
 | `components/MoreMenu.tsx` | The "⋯" button + menu for less-used actions (`MoreMenuItem`: label, hint, disabled, onSelect); closes on a pick, a click elsewhere and Escape. `trigger` replaces the "⋯" (the download button's format list). Used by FileCard, the project cards, the project bar and its file rows; styled by `.fc-more`/`.fc-menu` |
 | `components/InfoTip.tsx` | `(i)` glyph + fixed-position portal tooltip (`.tip-pop`) |
@@ -86,15 +88,15 @@ and i18n key or `{placeholder}` gaps. Rules, triggers, and rationale: `docs/clau
 
 | File | Role |
 |---|---|
-| `lib/formats.ts` | Kind detection (`image\|audio\|video\|pdf\|doc`; images include heic/heif), `SOURCE_TARGET` (a source's natural first output: gif↔apng, heic→jpeg), `EXTENSIONS` (every accepted extension by kind; `ACCEPT` and the home panel read it) + `SAME_FORMAT` (jpeg→jpg …), output lists — the single registry the UI derives from (image outs include `pdf`, `ico` and `txt` = OCR, `SLOW_IMAGE_OUTPUTS` queue like media; `VIDEO_OUTPUTS` = mp4/webm/mov/mkv/gif + every audio output; `PDF_OUTPUTS` png/jpeg/webp/txt/docx/md/html/pdf; documents: `docTypeOf` → `DOC_OUTPUTS[type]` via `docOutputs(file)` — `outputsFor(kind, file)` needs the file for docs), `formatLabel` (jpeg → JPG), `ACCEPT` for file pickers, default targets (gif→apng, apng→gif, pdf→png, doc→first output), size thresholds, mime map |
+| `lib/formats.ts` | Kind detection (`image\|audio\|video\|pdf\|doc`; images include heic/heif), `SOURCE_TARGET` (a source's natural first output: gif↔apng, heic→jpeg), `EXTENSIONS` (every accepted extension by kind; `ACCEPT` and the home panel read it) + `SAME_FORMAT` (jpeg→jpg …), `Line` + `lineOf`/`lineOfFile`/`lineColor` (which of the seven coloured lines a format is on), `acceptOf(kind)`, output lists — the single registry the UI derives from (image outs include `pdf`, `ico` and `txt` = OCR, `SLOW_IMAGE_OUTPUTS` queue like media; `VIDEO_OUTPUTS` = mp4/webm/mov/mkv/gif + every audio output; `PDF_OUTPUTS` png/jpeg/webp/txt/docx/md/html/pdf; documents: `docTypeOf` → `DOC_OUTPUTS[type]` via `docOutputs(file)` — `outputsFor(kind, file)` needs the file for docs), `formatLabel` (jpeg → JPG), `ACCEPT` for file pickers, default targets (gif→apng, apng→gif, pdf→png, doc→first output), size thresholds, mime map |
 | `lib/convertFile.ts` | `convertFile(file, kind, target, ctx)`: the ONE place that picks the pipeline for a format (doc / pdf / image / ffmpeg), incl. OCR consent, engine state callbacks and the PDF plan B. App's `runConvert` keeps only the item state |
 | `lib/download.ts` | `downloadBlob(blob, name)` (every download goes through it) and `safeFileName` |
 | `lib/settings.ts` | Persisted Settings (localStorage `morphkit-settings`) — the defaults for new files |
 | `lib/settingFields.ts` | The ONE description of every setting: label, control, hint and `applies(kind, target)` = the conversions it changes. `fieldsFor`, `effectiveSettings(defaults, item.opts)`, `withOption` (an override equal to the default is dropped), `activeOverrides`, `showValue`. Invariant 33 |
-| `lib/formatMap.ts` | What the home panel shows, derived from the registries: `formatRows` (one row per kind, per document sub-type `DOC_TYPES`; inputs from `EXTENSIONS` with `SAME_FORMAT` merged), `inputsOf`/`outputsOf`/`allOutputs`, `needsFor` (browser / engine / ocr / ocrScans / fonts — mirrors convertFile), `describeKey` (`fmt_<target>` or a kind-specific key), `optionsFor` (= `fieldsFor` label keys), `tasksFor`, `searchFormats` |
+| `lib/formatMap.ts` | What the home panel shows, derived from the registries: `formatRows` (one row per kind, per document sub-type `DOC_TYPES`; inputs from `EXTENSIONS` with `SAME_FORMAT` merged), `inputsOf`/`outputsOf`/`allOutputs`, `branchesOf` (outputs grouped by line, for the route map), `needsFor` (browser / engine / ocr / ocrScans / fonts — mirrors convertFile), `describeKey` (`fmt_<target>` or a kind-specific key), `optionsFor` (= `fieldsFor` label keys), `tasksFor`, `searchFormats` |
 | `lib/kindIcons.ts` | `KIND_ICONS`: one 24px path per file kind, drawn by the file cards, the project list and the home panel |
 | `lib/tasks.ts` | "I want to…" registry: each `Task` is a preset over what the app already does — convert (target and/or per-file opts), editor (optionally a PDF export option), batch (merge), tool (QR). `suggestionsFor` (card chips), `taskFits`, `taskActive` (derived, nothing stored), `applyTask`, `filterTasks`; `formatTask(kind, target)` = a "convert to …" pick from the home panel (id `to-<kind>-<target>`, resolved by `taskById`), `taskName` (its own strings or "Convert to MP3"). Invariant 34 |
-| `lib/sizeStats.ts` | Arithmetic behind the size pictures: `sizeChange`, `compareBars`, `shares`, `sumBy`, `usedPct` (label; "<0.1" for tiny real use, never rounded up) |
+| `lib/sizeStats.ts` | Arithmetic behind the size pictures: `sizeChange`, `compareBars`, `sumBy`, `usedPct` (label; "<0.1" for tiny real use, never rounded up) |
 | `lib/ocr.ts` | Text recognition (tesseract.js, lazy): `withOcr(langs, consent, fn)` hands `fn` a reader that starts the engine on its FIRST read — asking `consent` before a download (sizes in `ocrDownloadBytes`) — and closes it after; `imageToText`; `ocrLangs` (setting `auto` follows the UI language, English always added). Invariant 32 |
 | `lib/errors.ts` | `ConvertError(key)`: a conversion failure the user can act on — thrown where the problem is detected (e.g. `joinPageText` in pdf.ts for PDFs without text); App stores `key` on `Item.error` and FileCard shows that i18n message instead of the generic `failed` |
 | `lib/useBlobUrlOwner.ts` | Hook that owns blob: URLs held in state (App items, Studio thumbs): revokes the ones a commit no longer lists, the rest on unmount (invariant 2) |
@@ -112,7 +114,7 @@ and i18n key or `{placeholder}` gaps. Rules, triggers, and rationale: `docs/clau
 | `lib/pdf.ts` | pdf.js (lazy + `?url` worker) `openPdf(bytes, password?)` (throws `PdfPasswordError` need/wrong)/`closePdf`/`renderPage`/`pdfInfo`/`readNotes`/`sniffEncrypted`; `getPlainBytes` (qpdf decrypt cache); conversions `pdfToImages` (multi-page → ZIP; render scale from settings), `pdfToText`, `rasterizePdf` (plan B); pdf-lib `buildPdf(PageSpec[], {watermark, encrypt, title, author})` — rotate/flip (embedPage), overlay PNG, sticky notes (strip + rewrite), watermark (canvas-rendered text or image), qpdf encrypt; `mergeToPdf(inputs w/ passwords)`, `imageToPdf`; user↔display coordinate helpers |
 | `lib/pdfTools.ts` | Whole-document PDF tools (pdf-lib passed in, never imported statically): page numbers (`pageNumberLabel`, `pageNumberSpot` in DISPLAY fractions → `displayToUser`; Helvetica, ASCII formats), `squeezeImages` (re-encode RGB/grey 8-bit DCT images under `SQUEEZE_PRESETS`, keep any that would not shrink 10%), `inkShare` + `BLANK_INK_SHARE` for the blank-page finder |
 | `lib/qpdf.ts` | qpdf-wasm (lazy, `qpdf.wasm?url`): `decryptPdf(bytes, pw)` / `encryptPdf(bytes, user, owner)` (AES-256) — fresh module per call, `QpdfError` carries the CLI log |
-| `components/PdfEditor.tsx` | **PDF page editor** (modal + in PDF projects, where the page list is the saved document): page-thumb grid + live preview over a `PPage[]` list (source = loaded PDF+index / image blob / blank) with NON-DESTRUCTIVE decorations — rotate, flipH/V, drawing `overlay` (nested ImageEditor → pixel-diff → transparent PNG in page user space; vectors untouched), sticky `notes` (real /Text annots, read back on load), `watermark` flag (doc-level text/image settings), undo/redo. Insert from PDFs+images, blank, dup/move/reverse/drag reorder. Export dialog: scope all/selected, split→ZIP, title/author, AES-256 encrypt, page numbers (numbered as the whole document even when split), image compression. Toolbar "find blank pages" selects pages by `inkShare` for the user to delete. Encrypted sources prompt via `PdfPasswordModal`; export decrypts with qpdf (`getPlainBytes`) else rasterizes |
+| `components/PdfEditor.tsx` | **PDF page editor** (modal + in PDF projects, where the page list is the saved document): page-thumb grid + live preview over a `PPage[]` list (source = loaded PDF+index / image blob / blank) with NON-DESTRUCTIVE decorations — rotate, flipH/V, drawing `overlay` (nested ImageEditor → pixel-diff → transparent PNG in page user space; vectors untouched), sticky `notes` (real /Text annots, read back on load), `watermark` flag (doc-level text/image settings), undo/redo. Insert from PDFs+images, blank, dup/move/reverse/drag reorder. Export dialog: scope all/selected, split→ZIP, title/author, AES-256 encrypt, page numbers (numbered as the whole document even when split), image compression. Two bars: the document (add, watermark, find blank, reverse…) and the picked pages (turn, move, copy, draw, note, delete). `marks` = the letter of the file each page came from. "Find blank pages" selects pages by `inkShare` for the user to delete. Encrypted sources prompt via `PdfPasswordModal`; export decrypts with qpdf (`getPlainBytes`) else rasterizes |
 | `components/PdfPasswordModal.tsx` | Overlay password prompt; caller verifies with pdf.js before it closes (`onSubmit → Promise<boolean>`, shake on wrong) — password lives in memory only |
 
 ### Documents
@@ -140,7 +142,7 @@ and i18n key or `{placeholder}` gaps. Rules, triggers, and rationale: `docs/clau
 | File | Role |
 |---|---|
 | `lib/qr.ts` | QR encode (node-qrcode) / decode (jsQR), both lazy: `qrToCanvas`/`qrToSvg` (QrStyle: colours, size, quiet zone, ECC, centre logo), `decodeQr` downsamples then retries inverted/contrast-boosted, `decodeFrame` (camera loop), `payloads` builders (wifi/vcard/mail → mailto:) + `classifyPayload`, `DEFAULT_QR` |
-| `components/QrTool.tsx` | QR modal, two tabs — MAKE: template (text/URL/Wi-Fi/vCard/mail) → styled live preview, download PNG/SVG, copy, push PNG into the converter list; READ: drop/pick/paste image or camera scan (getUserMedia + `decodeFrame`) → decoded payload w/ type-aware actions. Opened from topbar `.qr-btn`, the home task list (task `qr`, the only way on phones), or a FileCard QR chip |
+| `components/QrTool.tsx` | QR modal, two tabs — MAKE: template (text/URL/Wi-Fi/vCard/mail) → styled live preview, download PNG/SVG, copy, push PNG into the converter list; READ: drop/pick/paste image or camera scan (getUserMedia + `decodeFrame`) → decoded payload w/ type-aware actions. Opened from the top bar, the home search (task `qr`) or a FileCard QR tag |
 
 ### Studio
 
@@ -156,7 +158,7 @@ and i18n key or `{placeholder}` gaps. Rules, triggers, and rationale: `docs/clau
 | `components/VideoWorkspace.tsx` | Video project: preview + trim (DualRange) + embedded Mixer; the workspace exports it (renderMixWav → `muxVideo`) |
 | `components/Mixer.tsx` | Multi-track timeline: sticky track heads (name/M/S/gain), draggable+edge-trimmable clips w/ waveform canvas, ruler seek, playhead rAF, split-at-playhead, mic recording (MediaRecorder→asset→new track), "one after another" |
 | `lib/studioTypes.ts` | `ProjectType` (7 types), the documents (`MixerDoc`/`ImageDoc`/`VideoDoc`/`PdfDoc`/`GifDoc`), `ProjectRec` (+ `inbox`, `deletedAt`, `exportedAt`)/`AssetRec`/`InboxItem`, `empty*` factories, trash rules (`TRASH_DAYS`, `isTrashed`, `trashDaysLeft`, `trashExpired`), `backupState`, what editors and workspace agree on (`ProjectBinding`, `EditorHandle`), `uid()` |
-| `lib/projectFiles.ts` | The ONE table of which project takes which file and how (`useIn`, `projectTypeFor`, `projectTypesFor`, `acceptFor`) and which formats come out (`projectFormats`, `downloadFormat`). Invariant 36 |
+| `lib/projectFiles.ts` | The ONE table of which project takes which file and how (`useIn`, `projectTypeFor`, `projectTypesFor`, `acceptFor`) and which formats come out (`projectFormats`, `downloadFormat`); `fileLetter`/`FileMarks` for the files of a PDF project. Invariant 36 |
 | `lib/projectDoc.ts` | Pure operations on records: `projectFromFiles`, `upgradeProject` (old records), `assetsUsedBy`, `withoutAsset`, `withNewIds`, `primaryAsset` |
 | `lib/projectZip.ts` | Backup ZIPs: `packProject` / `unpackProject` |
 | `lib/saver.ts` | `Saver`: debounced automatic writes with flush, cancel, retry and a state for the "Saved" chip |
@@ -177,7 +179,7 @@ and i18n key or `{placeholder}` gaps. Rules, triggers, and rationale: `docs/clau
 3. **ffmpeg pool**: one job per instance; app-level semaphore caps pool size. Never call `ff.exec` concurrently on one instance.
 4. **GIF transparency**: plain quantize turns alpha into black. Keep alpha ⇒ `rgba4444` format + `transparent: true` + `dispose: 2` (see `writeGifFrame`).
 5. **Text tool focus bug**: canvas `pointerdown` must `preventDefault()` or it blurs the floating text input instantly.
-6. **`.tool-btn.active:hover`** needs explicit `color: var(--bg)` — the generic hover rule otherwise paints ink-on-ink.
+6. **`.tool-btn.active:hover`** needs its own `color` — the generic hover rule otherwise paints ink-on-ink.
 7. **Editor canvases** are full-resolution; zoom is CSS width only. Pointer→canvas mapping divides by `getBoundingClientRect`.
 8. **ImageEditor history**: each entry (`HistEntry`) snapshots every layer's pixels plus the base `Blob` (shared by reference); geometry ops (crop/rotate/flip/resize) go through `transformLayers` + `swapBase`. The full layer rules are in 18.
 9. Build output goes nowhere near the repo: `dist/` is gitignored.
@@ -209,8 +211,7 @@ and i18n key or `{placeholder}` gaps. Rules, triggers, and rationale: `docs/clau
 21. **Files into projects**: nothing puts a file into a document directly. `addFiles` / `queueAsset` append to `inbox`, `settle` or the open editor takes it out in the SAME patch that adds the result — so a reload in between neither loses nor doubles it. Conversions on the way in go through `convertFile`. Image layers persist as full-resolution PNG dataURLs in `Layer.src` (written by `commitPixels`, saved under `ImageDoc.layers`). GIF appends contain-fit imported frames to its own canvas size.
 22. **Mobile layer** (end of styles.css; details in `docs/claude/styles.md`): the page must NEVER
     scroll horizontally — html/body carry `overflow-x: clip` + `overscroll-behavior-x: none`
-    (a sideways pan on mobile triggers the browser's back-swipe); viewport-wide decorations get
-    clipped by their container (`.hero` overflow:hidden). Breakpoints 640 (phone: modal editors become full-width sheets, inputs ≥16px for iOS focus-zoom) / 760 (studio stacks AND switches to auto height so the page scrolls; really the app-mode family of 24). Hover-only affordances need a `@media (hover:none)` fallback; new drag surfaces need `touch-action:none` + `setPointerCapture`; `.trk-head`/`.lane` CSS must mirror `HEAD_W`/`LANE_H` in Mixer.tsx; `.ed-options` stays a nowrap fixed-height scroller by design; new `100vh` layout values need a dvh override in the `@supports (height:100dvh)` block.
+    (a sideways pan on mobile triggers the browser's back-swipe). Breakpoints 640 (phone: modal editors become full-width sheets, inputs ≥16px for iOS focus-zoom) / 760 (studio stacks AND switches to auto height so the page scrolls; really the app-mode family of 24). Hover-only affordances need a `@media (hover:none)` fallback; new drag surfaces need `touch-action:none` + `setPointerCapture`; `.trk-head`/`.lane` CSS must mirror `HEAD_W`/`LANE_H` in Mixer.tsx; `.ed-options` stays a nowrap fixed-height scroller by design; new `100vh` layout values need a dvh override in the `@supports (height:100dvh)` block.
 23. **Mobile image editor** (≤720, **≤540px tall**, or coarse-pointer ≤920 — landscape phones, squat PWA windows and touch tablets get the same treatment; the OR-condition media queries are self-sufficient: they reset overlay padding + editor max-width/radius because the generic ≤640 rules do not apply at 844×390): layers panel becomes a fixed bottom sheet (`.layers-panel.open`, `panelOpen` state + `.lp-fab` toggle + `.lp-scrim` in ImageEditor.tsx). ≤640 the modal editor with `.ie-layout` is a **100dvh paint-app GRID** — canvas owns the screen, `.ed-toolbar` becomes a 50px vertical scrolling left rail, `.ed-options` a thin bottom strip, foot last (`.kbd-hints` hidden). The inline editor gets the same rail grid ≤760, where the rail is `position:absolute; inset:0` inside its own grid area (the editor is `position:relative`) — its ~900px content MUST stay out of track sizing or the height:auto studio chain grows the page to fit (a vh `max-height` cap did that job before but left the rail border ending mid-air); both app rails carry a bottom mask-image fade + 26px bottom padding as the scroll hint. The inline `.ie-viewport` is a flex box with `.ie-inner{margin:auto}` so the canvas centers instead of hugging the top-left (same trick as the modal). Focus mode adds `env(safe-area-inset-top)` to `.studio.st-focus` — the topbar that normally carries the notch padding is hidden there — and EVERY project type goes FULL-BLEED in focus: app gutter zeroed, `.studio.st-focus` is exactly 100dvh (a real `height`, not min-height — WebKit doesn't stretch flex children from min-height alone), inline editors shed their card chrome, and the bottom-most surface (image options strip / editor body / mixer / vw) carries `env(safe-area-inset-bottom)` itself so nothing shows under it. Non-grid inline editors get `overflow-y:auto` (the studio no longer grows). The base `.ie-layout` is `align-items:start` — the modal override needs `stretch` or the viewport collapses.
 24. **App-mode media condition**: the stacked studio, focus mode, and the editor app layouts share
     ONE breakpoint family — `(max-width:760px), (max-height:540px), (pointer:coarse) and (max-width:920px)`
@@ -269,7 +270,7 @@ and i18n key or `{placeholder}` gaps. Rules, triggers, and rationale: `docs/clau
     plain .txt edits in Markdown mode but saves verbatim bytes. In projects: text documents are edited as they are, Word and
     slides are turned into Markdown first, sheets have a project type of their own (table in lib/projectFiles). Ctrl+V of plain TEXT (no files)
     creates a note-N.md doc item and opens the editor (`addNote`) — inputs/textareas excluded.
-30. **PWA**: `public/sw.js` caches by `VERSION` const — bump it whenever caching semantics change or stale shells linger; ffmpeg core (unpkg) + Google Fonts are cached cross-origin by hostname allowlist. SW registers PROD-only (dev HMR fights a cached shell). Theme is 3-state (auto=follow OS, default / light / dark — `useTheme` in App.tsx; auto listens to `prefers-color-scheme` live). `theme-color` meta hexes live in TWO places (index.html inline script for first paint, `THEME_COLORS` in App.tsx) and must match `--bg` light/dark. ≤640 the bottom `.m-tabbar` (home / projects / settings) owns mode switching (topbar `.studio-toggle` hides) and `.app` needs its padding-bottom clearance.
+30. **PWA**: `public/sw.js` caches by `VERSION` const — bump it whenever caching semantics change or stale shells linger; ffmpeg core (unpkg) + Google Fonts are cached cross-origin by hostname allowlist. SW registers PROD-only (dev HMR fights a cached shell). Theme is 3-state (auto=follow OS, default / light / dark — `useTheme` in App.tsx; auto listens to `prefers-color-scheme` live). `theme-color` meta hexes live in TWO places (index.html inline script for first paint, `THEME_COLORS` in App.tsx) and must match `--bar` light/dark (the top bar runs into the browser's frame; tests/themeColors.test.ts, which also checks the manifest). ≤640 the bottom `.m-tabbar` (home / projects / settings) owns mode switching (topbar `.mode-nav` hides) and `.app` needs its padding-bottom clearance.
 31. **Loudness** (`settings.audioLoudness`, LUFS, 0 = off): two passes. `loudnessProbeArgs` measures
     with the SAME trim as the encode (the replacement track, untrimmed, when the sound comes from
     input 2), `parseLoudness` reads loudnorm's JSON block from the log, `loudnormFor` builds the
@@ -299,9 +300,9 @@ and i18n key or `{placeholder}` gaps. Rules, triggers, and rationale: `docs/clau
 34. **Tasks are presets, never new behaviour** (lib/tasks.ts). A convert task only sets `Item.target`
     and `Item.opts` through `applyTask`; an editor task only opens the existing editor (PDF: with
     `exportPreset`, applied ONCE per mount, when the pages are loaded); a batch task only points at
-    the batch bar. So everything a task does can also be done by hand, and a card shows it as an
+    the list head. So everything a task does can also be done by hand, and a card shows it as an
     ordinary format + option chips. Whether a task is "on" is derived (`taskActive`) — do not store
-    the chosen task on the item. A task picked on the home page (`preset`) applies to the files added
+    the chosen task on the item. A task picked on the home page (`preset`) opens the file picker for its kind and applies to the files added
     next that it fits (`taskFits`: same kind AND the output exists for that file); a convert or editor
     preset clears after one add, a batch preset stays until merged or cancelled. A format picked in the home
     panel is the same thing: `formatTask(kind, target)` is a convert task with only a target, kept in `preset`
@@ -336,23 +337,23 @@ and i18n key or `{placeholder}` gaps. Rules, triggers, and rationale: `docs/clau
     New ffmpeg jobs must use `withEngine`, not `acquireEngine`/`releaseEngine` directly. Unexpected conversion
     errors are also written to the console (`runConvert`), or "Conversion failed" is all a bug report gets.
 
-## Design language ("Cyberdeck")
+## Design language ("the transfer map")
 
-Neon-tech aesthetic, light default ("day lab" — cool white + electric indigo; dark = "night
-grid" — deep-space navy `#0a0e1c`, NEVER pure black: surfaces must step up visibly bg→raised
-→sunken and lines run brighter for contrast). Circuit-grid body background (`--weave` graph
-lines) + CRT scanline overlay (`body::after`). Signal palette `--paint-red/blue/yellow/green/
-violet` (token names kept from the pigment era) used semantically: image=lime, audio=cyan,
-video=magenta, gif=amber (type badges, the home panel's kind colours, feat chips, mixer clips cycle it).
-`--accent-ink` = text colour on accent surfaces (dark theme accent is light cyan → dark text).
-`--glow` = standard neon box-shadow for hover/focus/selection. Fancy layer: synthwave
-perspective grid + drifting orbs in hero (`.hero::before/::after`), RGB-split glitch on
-`.hero-accent` (needs `data-text` attr), terminal cursor tagline, button sheen sweep
-(`.btn::after`), progress-bar travelling sheen (`barSheen`), HUD corner brackets on dropzone.
-Display font Chakra Petch (CJK falls back to Noto Sans); mono data labels stay. Sharp radii
-(6/10px), no rotations, no hand-drawn shapes. `prefers-reduced-motion` kills all of it (last
-block in styles.css). Dark theme via `:root[data-theme]` variables only.
-The README cover (`docs/images/cover.html` → `cover.webp`) uses the dark tokens; re-render it when
+Converting is changing trains: a file starts on the line of what it is and gets off at what it becomes. Every picture in the app says that
+one thing — the mark, the home map, the journey on each row, the arrows of an empty project: **round = where you start or stay on the line,
+square = where it changes to another**.
+
+- **Light** = station signs: black bar and sign, white sheets on light grey, signal yellow, small radii (4/8), Barlow.
+- **Dark** = the same map at night: deep navy (never pure black, surfaces step up bg → raised), cyan in place of yellow, cut corners (`--cut`)
+  on the sign and the main button, Chakra Petch for headings. Only variables under `:root[data-theme]`; no other dark rules.
+- **Colour means something or is not there.** Seven line colours (`--k-*`, from `lineColor()`) for kinds of file; the accent for the ONE main action on a
+  page (`.btn-accent`) and what is selected; `--danger` / `--warn` / `--ok`. A row's own action is `.btn-strong`, the rest `.btn-ghost` / `.btn-quiet`.
+- Yellow is a fill, never text or a line on white: use `--mark` there.
+- No gradients, glow, grid grounds or decoration; no border AND shadow AND ground on one box; no pills; no text under 13px (`--fs-*` is the whole scale); text contrast ≥ 4.5.
+- Buttons say what they do in words. An icon alone only for what everyone knows (undo, settings, ⋯), always with a label for screen readers.
+- CJK text uses the system's fonts on purpose (a web font would be megabytes). Motion is short and stops under `prefers-reduced-motion`.
+
+The README cover (`docs/images/cover.html` → `cover.webp`), the formats picture and the app icons use the light tokens; re-render them when
 the palette or the mark changes.
 
 ## Conventions
