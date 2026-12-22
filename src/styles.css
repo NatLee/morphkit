@@ -61,6 +61,7 @@
   --ok: #00713a;
   --scrim: rgba(21, 24, 28, 0.55);
   --shadow: 0 2px 6px rgba(21, 24, 28, 0.14), 0 12px 32px rgba(21, 24, 28, 0.16);
+  --shadow-sheet: 0 -12px 40px rgba(0, 0, 0, 0.4); /* a sheet that came up from the bottom */
   --radius: 4px;
   --radius-lg: 8px;
   --cut: none;
@@ -3483,6 +3484,25 @@ kbd {
 }
 
 /* notch / home-indicator clearance (env() = 0 on desktop) */
+/* iOS writes the clock and battery of an installed app in white over the page: always on the bar's colour,
+   whatever is open below it (light sheets, projects, editors). Above every overlay but the tooltips */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 200;
+  height: env(safe-area-inset-top, 0px);
+  background: var(--bar);
+  pointer-events: none;
+}
+/* a phone lying down: the notch is at the side. See-through edges keep content clear of it while the
+   grounds still reach the edge of the screen, and leave every padding rule alone */
+.topbar, .app > main, .editor-overlay, .pdf-zoom, .drawer {
+  border-right: env(safe-area-inset-right, 0px) solid transparent;
+}
+.topbar, .app > main, .editor-overlay, .pdf-zoom {
+  border-left: env(safe-area-inset-left, 0px) solid transparent;
+}
 .st-note { bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
 
 /* lock page scroll behind full-screen surfaces (no-op where :has unsupported).
@@ -3781,19 +3801,19 @@ html:has(.drawer-overlay) { overflow-y: clip; }
   .studio.st-focus .st-assets {
     animation: none; /* panelIn would flash the sheet during entry */
     position: fixed;
-    inset: auto 0 0 0;
+    inset: auto env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
     z-index: 130;
     max-height: 68dvh;
     margin: 0;
     border-radius: 14px 14px 0 0;
     border-bottom: 0;
     background: var(--bg-raised);
-    box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.45);
     transform: translateY(105%);
     transition: transform 0.25s ease;
     padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
   }
-  .studio.st-focus .st-assets:not(.collapsed) { transform: none; }
+  /* the shadow only while it is up: a sheet waiting below the screen still cast it over the bottom edge */
+  .studio.st-focus .st-assets:not(.collapsed) { transform: none; box-shadow: var(--shadow-sheet); }
   .studio.st-focus .st-assets.collapsed > :not(.st-assets-head) { display: revert; }
   .studio.st-focus .st-assets-toggle { display: none; }
   .studio.st-focus .st-scrim {
@@ -3952,8 +3972,8 @@ html:has(.drawer-overlay) { overflow-y: clip; }
   .layers-panel,
   .editor.ie-inline .layers-panel {
     position: fixed;
-    left: 0;
-    right: 0;
+    left: env(safe-area-inset-left, 0px);
+    right: env(safe-area-inset-right, 0px);
     bottom: 0;
     z-index: 130;
     max-height: 62vh;
@@ -3963,7 +3983,6 @@ html:has(.drawer-overlay) { overflow-y: clip; }
     border: 1px solid var(--line-strong);
     border-bottom: none;
     border-radius: 14px 14px 0 0;
-    box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.35);
     padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
     transform: translateY(105%);
     transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.3, 1);
@@ -3972,7 +3991,7 @@ html:has(.drawer-overlay) { overflow-y: clip; }
   /* the inline selector above is (0,3,0) — .open must match it or the
      sheet never opens in studio (transform stays at 105%) */
   .layers-panel.open,
-  .editor.ie-inline .layers-panel.open { transform: none; }
+  .editor.ie-inline .layers-panel.open { transform: none; box-shadow: var(--shadow-sheet); }
 
   /* sheet priority: layers first — the colour picker + history are tall and
      were pushing the layer rows past the bottom of the screen */
