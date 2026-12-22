@@ -117,8 +117,7 @@ article.file-card.kind-*.status-*[--c]
 The drawer holds the DEFAULTS for new files (title key `settings`, intro `p.sp-intro` says so). SettingsPanel maps
 `SETTING_SECTIONS` × `SETTING_FIELDS` (lib/settingFields, see libs.md) to `<SettingControl field settings onChange>`;
 it has no field markup of its own. SettingControl draws one field by `control.type`: select (option text ↔ the
-choice's real value, so numbers stay numbers), range (`span.sp-val` = `control.show(value)`), check (label + the hint
-as a sibling grid cell); `field.disabled(settings)` greys it, `hintWhen` gates the hint. FileCard reuses it with the
+choice's real value, so numbers stay numbers), range (`span.sp-val` = `control.show(value)`), check (label, then the hint in the same cell); `field.disabled(settings)` greys it, `hintWhen` gates the hint. FileCard reuses it with the
 file's effective settings.
 Pattern: `label.sp-field > span.sp-label [+span.sp-val] > select|input [+ span.sp-hint]`; checkboxes
 `label.sp-field.sp-check`. Mounted ONLY inside `.drawer` (which forces `.sp-grid` to 1 column); App renders a `.drawer-bottom-close`

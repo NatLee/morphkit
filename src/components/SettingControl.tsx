@@ -21,13 +21,13 @@ export function SettingControl({ field, settings, onChange }: Props) {
 
   if (c.type === 'check') {
     return (
-      <>
+      <div className="sp-field">
         <label className="sp-field sp-check">
           <input type="checkbox" checked={!!value} disabled={disabled} onChange={(e) => onChange(field.key, e.target.checked)} />
           <span className="sp-label">{t(field.labelKey)}</span>
         </label>
         {hint}
-      </>
+      </div>
     );
   }
   if (c.type === 'range') {
