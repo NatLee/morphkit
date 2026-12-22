@@ -6,7 +6,7 @@ import { DEFAULT_SETTINGS } from '../src/lib/settings';
 // conversion AND every later one failed at once with "Conversion failed" until the page reloaded.
 
 /** What the fake engine does on each exec, in order: run fine, trap (instance dies) or exit with 1. */
-const h = vi.hoisted(() => ({ plan: [] as Array<'ok' | 'trap' | 'exit1'>, made: [] as Array<{ terminated: boolean; execs: number }> }));
+const h = vi.hoisted(() => ({ plan: [] as Array<'ok' | 'trap' | 'exit1'>, args: [] as string[], made: [] as Array<{ terminated: boolean; execs: number }> }));
 
 vi.mock('@ffmpeg/util', () => ({
   fetchFile: async () => new Uint8Array([0]),
@@ -28,6 +28,7 @@ vi.mock('@ffmpeg/ffmpeg', () => ({
     async exec(args: string[]) {
       this.alive();
       this.execs++;
+      h.args = args;
       const step = h.plan.shift() ?? 'ok';
       if (step === 'trap') { this.dead = true; throw new Error('RuntimeError: memory access out of bounds'); }
       if (step === 'exit1') return 1;
@@ -80,6 +81,16 @@ describe('ffmpeg engine pool', () => {
     // nothing broken stays in the pool: the next file gets a working engine
     await convertMedia(wav(), 'mp3', settings, undefined, () => {});
     expect(h.made).toHaveLength(3);
+  });
+
+  // Regression: 3 s of music under a 10 s film cut the film to 3 s (`-shortest` without padding)
+  it('lets the film decide the length of a video with music', async () => {
+    const { muxVideo } = await import('../src/lib/ffmpegClient');
+    const film = new File([new Uint8Array(8)], 'film.mp4', { type: 'video/mp4' });
+    await muxVideo(film, wav(), 0, 10, settings, () => {});
+    expect(h.args.join(' ')).toContain('-af apad -shortest');
+    await muxVideo(film, null, 0, 10, settings, () => {});
+    expect(h.args).not.toContain('-shortest'); // its own sound
   });
 
   it('tells an engine fault from an ordinary failure', async () => {
